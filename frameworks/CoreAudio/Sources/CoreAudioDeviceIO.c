@@ -31,6 +31,7 @@ struct proc {
     AudioDeviceIOProc function;
     void *data;
     int started;
+    UInt64 firstCycle;   // host time of the proc's first IO cycle
     int input;   // the device has input streams and no output streams
     struct proc *next;
 };
@@ -65,6 +66,14 @@ int ReefDeviceIsRunning(AudioObjectID device) {
     return running;
 }
 
+// A started device does its first IO cycle a little later, as on Apple's HAL (the device and its IO thread start up
+// first): GarageBand starts its devices and only then builds the buffers its IO procs use; a proc called at once
+// sometimes ran before them (SIGSEGV at 0x8 in its input proc). Two IO cycles of the device, at least 20 ms.
+static UInt64 startLatency(void) {
+    UInt64 cycles = (UInt64)(2.0 * frameSize / queueRate * 1e9);
+    return cycles > 20000000 ? cycles : 20000000;   // mach ticks are nanoseconds on Reef
+}
+
 // One IO cycle of every started proc on a slice of frames, with time stamps from the sample time (the host time
 // advances with the samples at the nominal rate, so the device clock is exact).
 static UInt64 baseHostTime;
@@ -77,10 +86,11 @@ static void cycle(float *output, UInt32 frames) {
     AudioTimeStamp inputTime = now, outputTime = now;
     outputTime.mSampleTime += frames;
     outputTime.mHostTime += (UInt64)(frames / queueRate * 1e9);
+    const UInt64 wall = mach_absolute_time();
     pthread_mutex_lock(&lock);
     for (int pass = 0; pass < 2; pass++) {
         for (struct proc *p = procs; p; p = p->next) {
-            if (!p->started || p->input != (pass == 0)) continue;
+            if (!p->started || wall < p->firstCycle || p->input != (pass == 0)) continue;
             if (p->input) {
                 UInt32 channels = ReefDeviceChannels(p->device, kAudioObjectPropertyScopeInput);
                 size_t size = (size_t)frames * 4 * (channels ? channels : 1);
@@ -183,7 +193,10 @@ OSStatus AudioDeviceStart(AudioObjectID device, AudioDeviceIOProcID id) {
     AudioObjectID output = 0;
     pthread_mutex_lock(&lock);
     for (struct proc *p = procs; p; p = p->next) {
-        if (p->device == device && (!id || p == (struct proc *)id)) p->started = 1;
+        if (p->device == device && (!id || p == (struct proc *)id) && !p->started) {
+            p->started = 1;
+            p->firstCycle = mach_absolute_time() + startLatency();
+        }
         if (p->started && !p->input) output = p->device;
     }
     pthread_mutex_unlock(&lock);
