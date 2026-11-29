@@ -155,7 +155,9 @@ void zcgesv_ilp64(lapack_int *n, lapack_int *nrhs, double complex *a, lapack_int
     *iter = 0;
     for (lapack_int j = 0; j < N; j++) {
         lapack_int p = j;
-        for (lapack_int i = j + 1; i < N; i++) if (cabs(a[i + j * L]) > cabs(a[p + j * L])) p = i;
+        // pivot on |re| + |im| as reference LAPACK's IZAMAX (DCABS1) does; also needs no cabs, which Reef's libSystem lacks
+        for (lapack_int i = j + 1; i < N; i++)
+            if (fabs(creal(a[i + j * L])) + fabs(cimag(a[i + j * L])) > fabs(creal(a[p + j * L])) + fabs(cimag(a[p + j * L]))) p = i;
         ipiv[j] = p + 1;
         if (a[p + j * L] == 0) { *info = j + 1; return; }
         if (p != j) for (lapack_int c = 0; c < N; c++) { double complex t = a[j + c * L]; a[j + c * L] = a[p + c * L]; a[p + c * L] = t; }
