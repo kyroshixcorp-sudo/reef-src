@@ -7,5 +7,5 @@
 # (720x540 window: the right page arrow, then the top middle tile of the second Effects page).
 APP=${1:?Photo Booth.app}; REEF=${2:-reef}
 "$(dirname "$0")/virtual-camera.sh" start
-REEF_MENU="12:View>Show Effects;26:File>Take Photo" REEF_WCLICK="16:431,31;21:360,460" \
+REEF_IGNORE_UNRECOGNIZED=1 REEF_MENU="12:View>Show Effects;26:File>Take Photo" REEF_WCLICK="16:431,31;21:360,460" \
     exec "$REEF" --stub-missing "$APP/Contents/MacOS/Photo Booth"

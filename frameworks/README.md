@@ -81,7 +81,9 @@ Creator Studio apps):
   AAC play with picture and sound. Clean `~/Library/Saved Application State/com.apple.QuickTimePlayerX.savedState`
   between killed runs or a "Reopen windows?" alert takes the keys.
 - Photo Booth (branch `photobooth`): live preview of a V4L2 camera (`tools/virtual-camera.sh`: v4l2loopback
-  /dev/video10 with SMPTE bars), File > Take Photo counts down and saves the JPEG to the library. What it needed:
+  /dev/video10 with SMPTE bars), File > Take Photo counts down and saves the JPEG to the library, the Effects grid
+  shows and Sepia, Black and White, Plastic Camera, Color Pencil and the distortions with known kernels apply live and
+  in the photo (`tools/photobooth-demo.sh`). What it needed:
   - `AppKitLaunchActivation.m`: activation after finishLaunching's queued work (Photo Booth chooses its camera in
     work queued by applicationDidFinishLaunching: and starts the session from applicationDidBecomeActive:).
   - AVFoundation: systemPreferredCamera KVO, published once after the camera is first asked for (Photo Booth sets its
@@ -93,11 +95,15 @@ Creator Studio apps):
   - AppKit: private `-[NSBitmapImageRep _getCGImageRefCreateIfNecessary]` (else the JPEG had no image);
     AudioToolbox `MusicDeviceStartNote/StopNote` (countdown beeps); Vision face tracking classes (no faces found).
   - Evidence for each private method and behaviour: probes run on the Mac VM (macOS 26), see the commit messages.
+  - CoreImage for the effects: Vision face tracking classes (no faces found), CIConstantColorGenerator, a real
+    CICrop, CIColor class colours, `imageWithContentsOfURL:`, the variadic `-[CIFilter apply:]`, and Photo Booth's
+    kernel-language kernels (fishEye, funHouse, CIMirrorEdge) run natively (`CoreImageKernels.m`).
   - Still wrong: the preview is upside down (the saved photo is upright). Measured on the Mac VM: Core Image writes the
     bottom of the image to texture row 0 and a CAMetalLayer shows row 0 at the top, so the same chain should be upside
-    down on macOS too; what makes Photo Booth upright there is not found. Effects: showing them aborts (a nil image
-    from a CIWarpKernel `applyWithExtent:roiCallback:...` of the distortion/face effects; most effect filters, e.g.
-    CITemperatureAndTint, CIBloom, CIColorMap, are not in Reef's Core Image).
+    down on macOS too; what makes Photo Booth upright there is not found. Effects: Glow, Comic Book, Thermal, X-Ray
+    render white or dark (CIBloom, CIColorMap, CIColorPosterize, ... are not in Reef's Core Image, which passes unknown
+    filters through), CITemperatureAndTint is passed through; face effects find no face (no detector); the effect
+    labels sit off their tiles; View > Next Page of Effects does nothing (the page arrow works).
   - Debug aids (AppKit wrapper): `REEF_DUMP_LAYER_TREE=secs`, `REEF_LOG_NOTIFICATION=name`,
     `REEF_DEBUG_WATCH_REMOVE=Class`, `REEF_LOG_EXCEPTIONS=1`; Photo Booth's own log: defaults `Log`, `Log Everything`.
 - Keynote, Pages, Numbers Creator Studio: welcome window; Keynote's Continue leads to "What's New in Keynote" (SwiftUI
