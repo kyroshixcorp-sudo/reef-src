@@ -72,8 +72,10 @@ int ReefDeviceIsRunning(AudioObjectID device) {
 // Measured on the Mac VM (tests/coreaudio/halstart.c, CoreAudio/EVIDENCE.md): AudioDeviceStart is synchronous and the first
 // IOProc call comes 7-10 ms (about one IO cycle) after it returns, 20-100 ms after the call, 350 ms after the call
 // for the first start of the process (the HAL engine starts cold). Here: the first cycle of a proc comes at least
-// one IO cycle after AudioDeviceStart returns, and at least 25 ms (350 ms for the process's first start) after the
-// call. Under a heavy load GarageBand's main thread was preempted for longer than the old 20 ms between the two.
+// one IO cycle after AudioDeviceStart returns, and at least 25 ms after the
+// call (350 ms for the first start of each device in the process: the input device's first start took 87 ms, but
+// GarageBand starts output and input one after the other and builds both buffers afterwards). Under a heavy load
+// GarageBand's main thread was preempted for longer than the old 20 ms between the two.
 static UInt64 ioPeriod(void) {
     return (UInt64)((Float64)frameSize / queueRate * 1e9);   // mach ticks are nanoseconds on Reef
 }
@@ -197,12 +199,16 @@ OSStatus AudioDeviceDestroyIOProcID(AudioObjectID device, AudioDeviceIOProcID id
 }
 
 OSStatus AudioDeviceStart(AudioObjectID device, AudioDeviceIOProcID id) {
-    static int started;   // the process started a device before (the HAL engine is warm)
+    static AudioObjectID warm[16];   // devices the process started before (their HAL engine is warm)
     AudioObjectID output = 0;
     const UInt64 called = mach_absolute_time();
     pthread_mutex_lock(&lock);
-    const UInt64 first = called + startLatency(!started);
-    started = 1;
+    int cold = 1;
+    for (int i = 0; i < 16 && cold; i++) {
+        if (warm[i] == device) cold = 0;
+        else if (!warm[i]) { warm[i] = device; break; }
+    }
+    const UInt64 first = called + startLatency(cold);
     for (struct proc *p = procs; p; p = p->next) {
         if (p->device == device && (!id || p == (struct proc *)id) && !p->started) {
             p->started = 1;
