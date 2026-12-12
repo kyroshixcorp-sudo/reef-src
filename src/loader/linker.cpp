@@ -988,9 +988,12 @@ bool Linker::bindChained(Image& image)
         int ordinal;
         bool weak;
         uint64_t nameOffset;
+        // The import's own addend (dyld_chained_import_addend and _addend64), added to the symbol as dyld does.
+        uint64_t addend = 0;
         if (fixups.imports_format == DYLD_CHAINED_IMPORT_ADDEND64) {
             uint64_t value;
             memcpy(&value, import, 8);
+            memcpy(&addend, import + 8, 8);
             const uint16_t number = uint16_t(value);
             ordinal = number >= 0xfff0 ? int(int16_t(number)) : number;
             weak = value >> 16 & 1;
@@ -998,6 +1001,11 @@ bool Linker::bindChained(Image& image)
         } else {
             uint32_t value;
             memcpy(&value, import, 4);
+            if (fixups.imports_format == DYLD_CHAINED_IMPORT_ADDEND) {
+                int32_t small;
+                memcpy(&small, import + 4, 4);
+                addend = uint64_t(int64_t(small));
+            }
             const uint8_t number = uint8_t(value);
             ordinal = number >= 0xf0 ? int(int8_t(number)) : number;
             weak = value >> 8 & 1;
@@ -1011,7 +1019,7 @@ bool Linker::bindChained(Image& image)
         const std::string_view name(text, strnlen(text, symbolsSize - nameOffset));
         const std::optional<uint64_t> value = cached(name, [&] { return resolve(&image, ordinal, std::string(name), weak); });
         if (value)
-            target = *value;
+            target = *value + addend;
         else
             good = false;
         import += stride;
@@ -1050,7 +1058,8 @@ bool Linker::bindChained(Image& image)
                         report("%s: chained bind ordinal out of range\n", image.path.c_str());
                         return false;
                     }
-                    *at = targets[index];
+                    // dyld_chained_ptr_64_bind: an 8-bit addend in bits 24-31 (vtable + 16 in type_info objects).
+                    *at = targets[index] + (value >> 24 & 0xff);
                 } else {
                     *at = ((value & 0xfffffffff) + (fromHeader ? image.header : uint64_t(image.slide))) | (value >> 36 & 0xff) << 56;
                 }
