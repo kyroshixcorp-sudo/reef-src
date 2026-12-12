@@ -7,7 +7,7 @@ usage: alias.py MODULE APPLE_MODULE apple-symbols.txt nm-output.txt  > link-flag
 Both name sets are demangled; "(extension in X):" qualifiers are dropped and the support module's
 name is replaced by Apple's, so a symbol of ours that demangles like Apple's gets aliased to Apple's name.
 Prints "-Xlinker -alias -Xlinker _ours -Xlinker _apples" per match, the misses go to stderr."""
-import re, subprocess, sys
+import os, re, subprocess, sys
 
 module, apple, symfile, nmfile = sys.argv[1:5]
 
@@ -16,9 +16,15 @@ def demangle(names):
                          capture_output=True, text=True).stdout.splitlines()
     return out
 
+# ALIAS_RENAME="Ours=Apples,..." (build.cfg): nested types of ours that cannot carry Apple's name in the support
+# module (it would be ambiguous with the SDK's own declaration) are matched under Apple's name.
+renames = [r.split("=", 1) for r in os.environ.get("ALIAS_RENAME", "").split(",") if "=" in r]
+
 def norm(text):
     text = re.sub(r"\(extension in [A-Za-z0-9_]+\):", "", text)
     text = text.replace(module, apple)
+    for ours_name, apples_name in renames:
+        text = re.sub(r"\b%s\b" % re.escape(ours_name), apples_name, text)
     return text
 
 apple_syms = [l.split()[0] for l in open(symfile) if l.strip() and not l.startswith("#")]

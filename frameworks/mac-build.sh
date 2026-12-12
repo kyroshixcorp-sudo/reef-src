@@ -44,7 +44,7 @@ if [ "$KIND" = wrapper ]; then
   LD="-Xlinker -install_name -Xlinker $INSTALL.wrapper"
   if ! ls $N/Sources/*.swift >/dev/null 2>&1; then
     # C / Objective-C only: the names are the same, no aliases needed
-    clang $CCT -dynamiclib $LD -Xlinker -reexport_library -Xlinker $OUT/obj/$N/stub.dylib $SYSLIBS $DEPFLAGS $OBJS -o $OUT/lib/$N.dylib
+    clang $CCT -dynamiclib $LD -Xlinker -reexport_library -Xlinker $OUT/obj/$N/stub.dylib $SYSLIBS $DEPFLAGS $OBJS $EXTRA_ALIAS -o $OUT/lib/$N.dylib
     install_name_tool -id $INSTALL -change $INSTALL $INSTALL.reef-orig $OUT/lib/$N.dylib
     echo "built wrapper $N (C)"
     exit 0
@@ -57,7 +57,7 @@ if [ "$KIND" = wrapper ]; then
   }
   build_wrapper
   nm -gU $OUT/lib/$N.dylib > $OUT/obj/$N/nm.txt
-  python3 ./alias.py $MODULE $APPLE_MODULE $N/apple-symbols.txt $OUT/obj/$N/nm.txt > $OUT/obj/$N/flags.txt
+  ALIAS_RENAME="$ALIAS_RENAME" python3 ./alias.py $MODULE $APPLE_MODULE $N/apple-symbols.txt $OUT/obj/$N/nm.txt > $OUT/obj/$N/flags.txt
   build_wrapper $(cat $OUT/obj/$N/flags.txt) $EXTRA_ALIAS
   # references to the framework itself must reach the original, not the wrapper
   install_name_tool -id $INSTALL -change $INSTALL $INSTALL.reef-orig $OUT/lib/$N.dylib

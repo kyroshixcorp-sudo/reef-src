@@ -87,3 +87,50 @@ drew nothing. The AppKit wrapper now answers `+focusView` with the view in `-_dr
 Test state: reef uses the passwd home, not `$HOME`; remove `~/Music/GarageBand/Untitled*.band`, the savedState,
 `NSRecentDocumentURLs` and `unsavedAutosavedURLs` (com.apple.garageband10.plist) between runs, or GarageBand reopens the
 last project.
+
+## Apple's own apps (hackathon 2026-12-12, branch `apps`)
+State with these wrappers installed in a Reef root (private prefix; `reef --stub-missing`, `=zero` for the
+Creator Studio apps):
+- QuickTime Player: files named on the command line open (`AppKitOpenArguments.m`, as macOS AppKit); mp4/mov H.264 +
+  AAC play with picture and sound. Clean `~/Library/Saved Application State/com.apple.QuickTimePlayerX.savedState`
+  between killed runs or a "Reopen windows?" alert takes the keys.
+- Photo Booth: main window. New frameworks ImageKit, OpenCL, IOPlatformPluginFamily, DisplayServices, login,
+  CPAnalytics; `AVCaptureDevice.systemPreferredCamera` finds a V4L2 camera (`tools/virtual-camera.sh` makes a
+  v4l2loopback one with SMPTE bars), but the preview stays black: CameraController never calls setCaptureDevice:
+  (not followed yet).
+- Keynote, Pages, Numbers Creator Studio: welcome window; Keynote's Continue leads to "What's New in Keynote" (SwiftUI
+  text renderer types added, `SwiftUI/Sources/SwiftUITextRenderer.swift`, exported through `ALIAS_RENAME`); its
+  Continue then calls a NULL Swift closure from a dispatch block in TSApplication (not found yet; making missing weak
+  functions stubs in the loader did not change it). About 100 more SwiftUI members the apps import are absent. Needed: StoreKit 2 members (`StoreKit/`, stand-in containers so members get StoreKit's names),
+  the Dispatch serial queue overlay (`libswiftDispatch/`, `ReefDispatchExecutor/`), Accounts, colour content headroom,
+  SwiftUI `Color(cgColor:)` and ~190 string constants (`*/Sources/KeynoteConstants.c`, from symvals).
+- Missing *weak* imports are bound to NULL silently (no "stubbing" line): find them by comparing every image's
+  `llvm-objdump --macho --dyld-info` binds with the root's exports.
+- `mac-build.sh` applies `SLOT_ALIASES` to C-only wrappers too (re-export of a Reef symbol under Apple's name).
+
+### Keynote, Pages, Numbers Creator Studio (branch `keynote`)
+Keynote now gets past What's New to "Choose a Theme"; Pages and Numbers reach "Choose a Template" (screenshots in
+`docs/screenshots/keynote/`). Create makes the document, then reading the theme fails: Keynote shows "“Untitled”
+can't be opened right now" (an NSCocoaErrorDomain 256 with `TSUIOErrorType = 1`, then TSPersistence error 7); Pages
+crashes in TSPersistence calling a bad function pointer (0x91) while reading its template. Theme thumbnails are blank.
+What each step needed (all checked on the macOS 26.7 VM):
+- The "NULL closure" after What's New was not a closure: Reef's crash report follows the rbp chain and named a
+  dispatch thunk; the core's real return address was a call through the GOT slot of ImagePlayground's
+  `ImagePlaygroundViewController` metadata accessor (whole framework absent, weak import bound to NULL). New
+  `ImagePlayground/` (isAvailable false, as on a Mac without Apple Intelligence).
+- `CoreText/Sources/CoreTextFontCollection.m`: an NSFontCollection is accepted where a CTFontCollectionRef is expected
+  (toll-free bridged on macOS). `CoreTextMatchProgress.c`: the match progress handler gets dictionaries, never NULL.
+- `AppKit/Sources/AppKitNibBundleFallback.m`: NSNib looks in the main bundle when the nib is not in the given one.
+  `AppKitViewRemoval.m`: a view stays alive while it is removed from its superview. `AppKitDocumentFileAccess.m`:
+  NSDocument `continueFileAccessUsingBlock:` / `_discontinueFileAccessUsingBlock:` run the block.
+- `libSystem/Sources/libSystemSort.c`: mergesort, mergesort_b.
+- `Combine/`: PrefixUntilOutput, `subscribe(_: Subject)`, CompactMap.map, and Timeout delivering the subscription,
+  values and completion on its scheduler (else a main-actor closure in TSUtility ran off the main thread).
+- `AppIntents/`: FileEntity, FileEntityIdentifier; the static witness table apps bind (`...AAWP`) is filled from the
+  runtime's at load (`AppIntentsWitnessTables.c`).
+- `Foundation/Sources/DispatchDataEmpty.c`: releasing `dispatch_data_empty` no longer frees it (libdispatch's I/O does
+  it at the end of every read; reproduced with a plain `dispatch_io_read` program).
+- Tips: whole frameworks can be absent too (ImagePlayground, ClassKit, PencilKit, SharedWithYou, _PhotosUI_SwiftUI,
+  libarchive...): list `--dylibs-used` paths missing from the root. A Swift support module must not bind members the
+  Reef original lacks (AnySubscriber internals were NULL): compare its binds with the original's exports. Offsets
+  in `gdb info proc mappings` are file offsets in the fat file; subtract the slice's offset before disassembling.
