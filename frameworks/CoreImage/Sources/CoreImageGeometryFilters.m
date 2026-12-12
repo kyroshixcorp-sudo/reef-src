@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Alexandru Balan
 // SPDX-License-Identifier: BSD-2-Clause
 //
-// CICrop, CIAffineTransform and CIConstantColorGenerator (built-in filters since macOS 10.4): Reef's CIFilter answered
+// CICrop, CIAffineTransform, CIConstantColorGenerator and CIColorMap (built-in filters since macOS 10.4): Reef's CIFilter answered
 // its input image unchanged (or nil without one). As on macOS, CICrop's output is the input cropped to inputRectangle
 // (x, y, width, height), CIAffineTransform's is the input with inputTransform (an NSValue of an
 // NSAffineTransformStruct or an NSAffineTransform) applied, and CIConstantColorGenerator's is inputColor everywhere.
@@ -61,6 +61,7 @@
     }
     CIImage *input = _reefValues[kCIInputImageKey];
     if (!input) return nil;
+    if ([_reefName isEqualToString:@"CIColorMap"]) return [self reefColorMap:input];
     if ([_reefName isEqualToString:@"CICrop"]) {
         CIVector *r = _reefValues[@"inputRectangle"];
         if (!r) return input;
@@ -95,6 +96,48 @@
     }
     return [input imageByApplyingTransform:m];
 }
+// CIColorMap: each pixel takes the colour of the gradient image's first row at the pixel's luminance (Rec. 709
+// weights 0.2125, 0.7154, 0.0721 across the gradient's width; measured on macOS 26: red -> 54/255, green -> 182/255,
+// blue -> 18/255, grey 0.5 -> 128/255 of a 256-pixel ramp). Alpha is kept.
+- (CIImage *)reefColorMap:(CIImage *)input
+{
+    CIImage *gradient = _reefValues[@"inputGradientImage"];
+    CGRect rect = CGRectIntegral(input.extent);
+    if (!gradient || CGRectIsEmpty(rect) || CGRectIsInfinite(rect)) return input;
+    CGRect grect = CGRectIntegral(gradient.extent);
+    size_t w = (size_t)rect.size.width, h = (size_t)rect.size.height, gw = (size_t)grect.size.width;
+    if (!gw) return input;
+    CIContext *context = [CIContext contextWithOptions:nil];
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    uint8_t *ramp = malloc(gw * 4);
+    [context render:gradient toBitmap:ramp rowBytes:gw * 4 bounds:CGRectMake(grect.origin.x, grect.origin.y, gw, 1)
+             format:kCIFormatRGBA8 colorSpace:space];
+    CFMutableDataRef data = CFDataCreateMutable(NULL, w * h * 4);
+    CFDataSetLength(data, w * h * 4);
+    uint8_t *px = CFDataGetMutableBytePtr(data);
+    [context render:input toBitmap:px rowBytes:w * 4 bounds:rect format:kCIFormatRGBA8 colorSpace:space];
+    for (size_t i = 0; i < w * h; i++) {
+        uint8_t *p = px + i * 4;
+        double lum = (0.2125 * p[0] + 0.7154 * p[1] + 0.0721 * p[2]) / 255.0;
+        size_t x = (size_t)lrint(lum * (gw - 1));
+        if (x >= gw) x = gw - 1;
+        const uint8_t *g = ramp + x * 4;
+        p[0] = (uint8_t)(g[0] * p[3] / 255);
+        p[1] = (uint8_t)(g[1] * p[3] / 255);
+        p[2] = (uint8_t)(g[2] * p[3] / 255);
+    }
+    free(ramp);
+    CGDataProviderRef provider = CGDataProviderCreateWithCFData(data);
+    CFRelease(data);
+    CGImageRef cg = CGImageCreate(w, h, 8, 32, w * 4, space, kCGImageAlphaPremultipliedLast, provider, NULL, false,
+                                  kCGRenderingIntentDefault);
+    CGDataProviderRelease(provider);
+    CGColorSpaceRelease(space);
+    CIImage *mapped = [[CIImage imageWithCGImage:cg] imageByApplyingTransform:CGAffineTransformMakeTranslation(rect.origin.x, rect.origin.y)];
+    CGImageRelease(cg);
+    return mapped;
+}
+
 - (id)copyWithZone:(NSZone *)zone
 {
     ReefGeometryFilter *copy = [ReefGeometryFilter new];
@@ -107,7 +150,7 @@
 static BOOL ReefIsGeometryFilter(NSString *name)
 {
     return [name isEqualToString:@"CICrop"] || [name isEqualToString:@"CIAffineTransform"] ||
-           [name isEqualToString:@"CIConstantColorGenerator"];
+           [name isEqualToString:@"CIConstantColorGenerator"] || [name isEqualToString:@"CIColorMap"];
 }
 
 static ReefGeometryFilter *ReefMakeGeometryFilter(NSString *name, NSDictionary *params)
