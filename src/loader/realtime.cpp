@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cerrno>
 #include <cstdint>
+#include <cstdlib>
 #include <dlfcn.h>
 #include <mutex>
 #include <sched.h>
@@ -97,6 +98,9 @@ static void demoteRealtimeThread(int)
 
 static int makeThreadRealtime(uint64_t thread)
 {
+    // Bring-up aid: REEF_REALTIME=0 answers as when RealtimeKit is missing (threads keep the normal policy).
+    if (const char* value = getenv("REEF_REALTIME"); value && value[0] == '0')
+        unavailable = true;
     if (unavailable)
         return -1;
     std::lock_guard lock(mutex);
