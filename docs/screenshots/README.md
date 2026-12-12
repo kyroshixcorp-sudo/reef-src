@@ -9,3 +9,7 @@ GarageBand 10.4.15 on Reef (Linux, headless sway, grim), 2026-12-12. Files prefi
 - `garageband/05-create-new-track.png`: the new project's Create New Track sheet (MIDI / Drummer / Mic or Line / Guitar or Bass)
 - `garageband/fail-06-unrecognized-presentError.png`: before commit 6e3a267, NSDocumentController presentError: was missing and GarageBand stopped
 - `garageband/07-reopen-error-alert-presented.png`: after it, the same error (a removed recent project) is presented as an alert
+- `garageband/08-midi-track-created.png`: Create made the Classic Electric Piano track with its Smart Controls
+- `garageband/09-musical-typing-sounding.png`: Musical Typing playing the piano (C D E F G measured on the null sink)
+- `garageband/10-recording-musical-typing.png`: recording (R): the LCD shows the record mark and the chord being played ("C add 9")
+- `garageband/fail-11-playback-region-not-drawn.png`: playing the recording back (Space): the notes sound at their recorded times, but the track lane draws neither the region nor the track name
