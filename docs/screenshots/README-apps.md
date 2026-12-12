@@ -15,3 +15,8 @@ installed into a private Reef root. `fail-` marks a failure that was fixed (or i
 - pb-01-main-window-no-camera.png: main window with the shutter, photo/video switch and Effects button (no camera on
   the test machine: black preview, Effects disabled). Needed ImageKit, OpenCL, IOPlatformPluginFamily,
   DisplayServices, login, CPAnalytics and imports of AppKit, CoreGraphics, CoreVideo, VideoToolbox, Quartz, libSystem.
+
+## Keynote Creator Studio (macOS 26)
+- kn-01-welcome-to-keynote.png: first start, "Creator Studio / Welcome to Keynote" with the analytics notice and
+  Continue (with `reef --stub-missing=zero`). Needed StoreKit 2 members, the Dispatch serial queue overlay, Accounts,
+  content headroom colours and about 190 string constants.
