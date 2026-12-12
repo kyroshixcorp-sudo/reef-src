@@ -69,7 +69,10 @@ crashed in `__dynamic_cast` (MADSP `CConvReverbShell::GetRealLength`, Space Desi
 of chained-fixup binds, so MADSP's type_infos pointed at `__si_class_type_info`'s vtable + 0 instead of + 16 and every
 virtual call on a type_info went two slots early (`search_below_dst` became `can_catch`). Fixed in `src/loader/linker.cpp`
 (inline 8-bit bind addend and the addend of `DYLD_CHAINED_IMPORT_ADDEND`/`ADDEND64` imports, as dyld); Create now makes
-the Classic Electric Piano track. Still seen once: an early over-release in a dispatch worker's autorelease pool.
+the Classic Electric Piano track, and Musical Typing plays it (C D E F G measured on the null sink). Linux kills the
+process when a real-time thread reaches RLIMIT_RTTIME; the loader now demotes the thread on SIGXCPU (XNU's fail-safe),
+but GarageBand is still killed right after Create in some runs, so test runs use the bring-up aid `REEF_REALTIME=0`
+(no real-time threads, as without RealtimeKit). Still seen once: an early over-release in a dispatch worker's autorelease pool.
 Test state: reef uses the passwd home, not `$HOME`; remove `~/Music/GarageBand/Untitled*.band`, the savedState,
 `NSRecentDocumentURLs` and `unsavedAutosavedURLs` (com.apple.garageband10.plist) between runs, or GarageBand reopens the
 last project.
