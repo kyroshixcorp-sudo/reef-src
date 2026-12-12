@@ -41,7 +41,7 @@ def menu(path, delta=1.0):
     menus.append(f"{at(delta)}:{path}")
 
 
-def key(spec, delta=0.12):
+def key(spec, delta=0.08):
     keys.append(f"{at(delta)}:{spec}")
 
 
@@ -72,19 +72,109 @@ def animate(insert, seconds, moves, start_color, end_color):
     menu("Animation>Record Animation", 1.0)
 
 
+sliders = []
+now = 0   # the playhead, in whole seconds
+
+
+def opacity(value, delta=0.6):
+    """Slider 1 of the window with the Element inspector is the element's opacity (slider 0 is the timeline zoom)."""
+    sliders.append(f"{at(delta)}:1:{value}")
+
+
+def start():
+    global now
+    menu("Animation>Jump to Start", 0.8)
+    now = 0
+
+
+def seek(second):
+    global now
+    while now < second:
+        menu("Animation>Forward 1s", 0.45)
+        now += 1
+
+
+def record():
+    menu("Animation>Record Animation", 0.8)
+
+
+def moves(*pairs):
+    for direction, steps in pairs:
+        move(direction, steps)
+
+
 presses = ["4:Don’t Reopen", "5:Never Sign Up", "5:Sign Up Later", "6:Continue Trial", "8:Close"]
 menu("View>Element Inspector", 0.5)
-animate("Rounded Rectangle", 2, [("Left", 22), ("Up", 10)], "#ff5e5b", "#ffd23f")
-animate("Ellipse", 2, [("Right", 22), ("Up", 10)], "#00b8a9", "#3a86ff")
-animate("Rectangle", 3, [("Down", 13)], "#7b2ff7", "#ff006e")
-animate("Polygon", 3, [("Left", 20), ("Down", 12)], "#ffd23f", "#00b8a9")
-animate("Ellipse", 3, [("Right", 20), ("Down", 12)], "#3a86ff", "#7b2ff7")
-menu("Animation>Jump to Start", 1.0)
+
+# 1. The title flies in from above the scene and fades in (0-2 s).
+start()
+menu("Insert>Image…", 1.0)
+moves(("Up", 25))                  # above the scene
+record()
+opacity(0)
+seek(2)
+moves(("Down", 12))
+opacity(1)
+record()
+
+# 2. Four shapes come in from the sides into a row (arriving at 3-6 s), rise and change colour (9-12 s), dim and come
+#    back with their last colours (14-17 s).
+shapes = [
+    ("Rounded Rectangle", [("Left", 40)], [("Right", 19), ("Down", 8)], "#ff5e5b", "#ffd23f", "#ff006e", 3),
+    ("Ellipse", [("Down", 30)], [("Up", 22), ("Left", 8)], "#00b8a9", "#3a86ff", "#00f5d4", 4),
+    ("Polygon", [("Down", 30)], [("Up", 22), ("Right", 8)], "#ffd23f", "#ff5e5b", "#fee440", 5),
+    ("Rectangle", [("Right", 40)], [("Left", 19), ("Down", 8)], "#7b2ff7", "#ff006e", "#9b5de5", 6),
+]
+for i, (kind, away, arrive, first, second, third, arrival) in enumerate(shapes):
+    start()
+    menu(f"Insert>{kind}", 1.0)
+    color(0, first)
+    color(1, first)
+    moves(*away)
+    record()
+    seek(arrival)
+    moves(*arrive)
+    seek(9 + i)
+    moves(("Up", 9 if i % 2 == 0 else 4))
+    color(0, second)
+    color(1, second)
+    seek(14 + i)
+    opacity(0.35)
+    seek(17)
+    moves(("Down", 9 if i % 2 == 0 else 4))
+    opacity(1)
+    color(0, third)
+    color(1, third)
+    record()
+
+# 3. A small ball bounces from side to side the whole time (2 s a way), changing colour on every turn.
+start()
+menu("Insert>Ellipse", 1.0)
+color(0, "#f15bb5")
+color(1, "#f15bb5")
+moves(("Down", 15), ("Left", 15))
+record()
+palette = ["#00bbf9", "#fee440", "#00f5d4", "#f15bb5"]
+for turn in range(10):
+    seek(2 * (turn + 1))
+    moves(("Right" if turn % 2 == 0 else "Left", 30))
+    color(0, palette[turn % 4], 0.3)
+    color(1, palette[turn % 4], 0.3)
+record()
+start()
 menu("View>Scene Inspector", 1.0)
 color(0, "#14142b")   # the scene's background colour (set last: afterwards the arrow keys no longer move elements)
 
 os.makedirs(args.out, exist_ok=True)
 export = os.path.join(args.out, "hype-demo.html")
+# The title is an image (typing into a text element hangs under Reef yet): white text on a transparent background.
+title = os.path.join(args.out, "title.png")
+if not os.path.exists(title):
+    from PIL import Image, ImageDraw, ImageFont
+    font = subprocess.run(["fc-match", "-f", "%{file}", "Noto Sans:bold"], capture_output=True, text=True).stdout
+    image = Image.new("RGBA", (520, 90), (0, 0, 0, 0))
+    ImageDraw.Draw(image).text((260, 45), "Hype on Linux", font=ImageFont.truetype(font, 54), fill="white", anchor="mm")
+    image.save(title)
 # File > Save As answers "The document could not be saved." under Reef (not solved yet): only the export is made.
 menu("File>Export as HTML5>Folder…", 1.5)
 end = at(15.0)
@@ -96,7 +186,8 @@ env.update({
     "REEF_KEYS": ";".join(keys),
     "REEF_COLORWELL": ";".join(wells),
     "REEF_FOCUS": ";".join(focus),
-    "REEF_SAVE_PANEL": export,
+    "REEF_SAVE_PANEL": f"{title}|{export}",
+    "REEF_SLIDER": ";".join(sliders),
 })
 if args.headless:
     env.pop("DISPLAY", None)

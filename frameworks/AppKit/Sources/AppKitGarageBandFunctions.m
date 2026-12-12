@@ -44,15 +44,19 @@ static NSButton *ReefFindButton(NSView *v, NSString *title) {
 
 // Test aid: REEF_COLORWELL="seconds:N:#rrggbb;..." gives the Nth visible colour well (counted in the key window,
 // then in the other windows, depth first) that colour as a user would: its value binding is updated and its action sent.
+static Class ReefCollectClass;
 static void ReefCollectWells(NSView *v, NSMutableArray *wells) {
     if (v.hidden) return;
-    if ([v isKindOfClass:[NSColorWell class]]) [wells addObject:v];
+    if ([v isKindOfClass:ReefCollectClass ?: [NSColorWell class]]) [wells addObject:v];
     for (NSView *s in v.subviews) ReefCollectWells(s, wells);
 }
 
 __attribute__((constructor)) static void ReefColorWells(void);
 
 static void ReefListButtons(NSView *v, int depth) {
+    if ([v isKindOfClass:[NSSlider class]])
+        fprintf(stderr, "  slider %s %g..%g = %g\n", NSStringFromRect([v convertRect:v.bounds toView:nil]).UTF8String,
+                ((NSSlider *)v).minValue, ((NSSlider *)v).maxValue, ((NSSlider *)v).doubleValue);
     if ([v isKindOfClass:[NSColorWell class]])
         fprintf(stderr, "  colorwell %s%s\n", NSStringFromRect([v convertRect:v.bounds toView:nil]).UTF8String, v.hidden ? " hidden" : "");
     if ([v isKindOfClass:[NSButton class]])
@@ -126,6 +130,37 @@ static NSColor *ReefColorFromHex(NSString *hex) {
     unsigned value = 0;
     [[NSScanner scannerWithString:[hex stringByReplacingOccurrencesOfString:@"#" withString:@""]] scanHexInt:&value];
     return [NSColor colorWithSRGBRed:((value >> 16) & 255) / 255.0 green:((value >> 8) & 255) / 255.0 blue:(value & 255) / 255.0 alpha:1];
+}
+
+// Test aid: REEF_SLIDER="seconds:N:value;..." moves the Nth visible slider (counted as for REEF_COLORWELL) to the value.
+__attribute__((constructor)) static void ReefSliders(void) {
+    const char *spec = getenv("REEF_SLIDER");
+    if (!spec) return;
+    for (NSString *item in [[NSString stringWithUTF8String:spec] componentsSeparatedByString:@";"]) {
+        NSArray *parts = [item componentsSeparatedByString:@":"];
+        if (parts.count != 3) continue;
+        NSUInteger index = [parts[1] integerValue];
+        double value = [parts[2] doubleValue];
+        __block BOOL done = NO;
+        ReefOnMain([parts[0] doubleValue], ^{
+            if (done) return;
+            done = YES;
+            NSMutableArray *sliders = [NSMutableArray array];
+            NSMutableArray *windows = [NSApp.windows mutableCopy];
+            if (NSApp.keyWindow) { [windows removeObject:NSApp.keyWindow]; [windows insertObject:NSApp.keyWindow atIndex:0]; }
+            ReefCollectClass = [NSSlider class];
+            for (NSWindow *w in windows)
+                if (w.visible) ReefCollectWells(w.contentView.superview ?: w.contentView, sliders);
+            ReefCollectClass = nil;
+            if (index >= sliders.count) { fprintf(stderr, "slider: no slider %lu\n", (unsigned long)index); return; }
+            NSSlider *slider = sliders[index];
+            slider.doubleValue = value;
+            NSDictionary *binding = [slider infoForBinding:NSValueBinding];
+            if (binding) [binding[NSObservedObjectKey] setValue:@(value) forKeyPath:binding[NSObservedKeyPathKey]];
+            if (slider.action) [NSApp sendAction:slider.action to:slider.target from:slider];
+            fprintf(stderr, "slider: %lu = %g (binding %s)\n", (unsigned long)index, value, binding ? "yes" : "no");
+        });
+    }
 }
 
 __attribute__((constructor)) static void ReefColorWells(void) {

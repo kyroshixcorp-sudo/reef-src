@@ -18,3 +18,8 @@
 - `hype/16-element-inspector-fill-color.png`: Element inspector, fill colour set through the colour well (REEF_COLORWELL)
 - `hype/17-exported-animation-firefox.png`: the animation of tools/hype-demo.py, exported as HTML5, playing in Firefox
 - `hype/18-final-animation-start.png`, `hype/19-final-animation-end.png`: tools/hype-demo.py's export in Firefox, near the start and at the end
+- `hype/20-final-animation.webm`, `hype/20-final-animation.gif`: the 20 s animation of tools/hype-demo.py (title, four
+  shapes with easing, colour and opacity changes, a bouncing ball) exported by Hype under Reef, playing in Firefox
+- `hype/21-final-animation-frame.png`: one frame of it
+- `hype/hype-demo-timelapse-first-version.mp4`: timelapse of a headless run of the first, shorter version of the script
+  (Hype's window being driven, then the export in Firefox)
