@@ -46,6 +46,10 @@ instrument track, Musical Typing sounding through PulseAudio). What it needed be
 - `CoreAudio`: device IO. Reef's `AudioDeviceStart` is a stub; the IO procs of started devices run from an output
   AudioQueue of Reef's AudioToolbox (buffers of >= 1024 frames in IO cycles of the device frame size, host time from the
   sample time), stream formats and buffer sizes answered. `REEF_LOG_HAL=1` traces the property calls and the IO.
+  A started proc's first IO cycle comes one IO cycle after `AudioDeviceStart` returns, at least 25 ms after the call
+  and 350 ms after the first start of each device (measured on the Mac: `CoreAudio/EVIDENCE.md`); GarageBand builds its
+  IO buffers after starting the devices. The early crash in an autorelease pool pop was Reef's libobjc (custom
+  retain/release flag published late), fixed by `macho/patches/libobjc.A.custom-rr.txt` (docs/MACHO.md).
 - `CoreServices`: the Time Manager (`TMTask` has Timer.h's 2-byte packing; GarageBand's sequencer timer re-primes itself),
   Carbon memory, Spotlight queries without an index. `CoreMIDI`: virtual endpoints; `REEF_LOG_MIDI=1`.
 - `Accelerate`: the vDSP, vForce, vImage, BLAS and LAPACK (`$NEWLAPACK$ILP64`) functions it imports.
