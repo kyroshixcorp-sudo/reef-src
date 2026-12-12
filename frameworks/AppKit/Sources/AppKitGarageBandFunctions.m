@@ -641,3 +641,41 @@ __attribute__((constructor)) static void controlValueToCell(void) {
     m = class_getInstanceMethod(c, @selector(setAlignment:));
     if (m) originalControlSetAlignment = method_setImplementation(m, (IMP)controlSetAlignment);
 }
+
+// Debug aid: REEF_HIDE_VIEWS="seconds:Class,Class" hides every view of those classes (finds what covers what).
+static void hideViews(NSView *view, NSArray *names) {
+    if ([names containsObject:NSStringFromClass([view class])]) { view.hidden = YES; fprintf(stderr, "hid %s\n", class_getName([view class])); }
+    for (NSView *sub in view.subviews) hideViews(sub, names);
+}
+__attribute__((constructor)) static void ReefHideViews(void) {
+    const char *spec = getenv("REEF_HIDE_VIEWS");
+    if (!spec) return;
+    NSString *s = [NSString stringWithUTF8String:spec];
+    NSRange colon = [s rangeOfString:@":"];
+    double seconds = colon.location == NSNotFound ? 30 : [[s substringToIndex:colon.location] doubleValue];
+    NSArray *names = [[s substringFromIndex:colon.location == NSNotFound ? 0 : colon.location + 1] componentsSeparatedByString:@","];
+    ReefOnMain(seconds, ^{
+        for (NSWindow *w in NSApp.windows) hideViews(w.contentView.superview ?: w.contentView, names);
+    });
+}
+
+// A view that moves into a window gets -viewDidChangeBackingProperties after the -viewDidMoveToWindow of the whole
+// subtree, parent first (observed on macOS 14, EVIDENCE.md); not when it leaves its window. GarageBand's playhead
+// view learns its scale factor there and draws nothing without it.
+static IMP originalViewSetWindow;
+static __thread int viewSetWindowDepth;
+static void backingPropertiesChanged(NSView *view) {
+    [view viewDidChangeBackingProperties];
+    for (NSView *sub in [view.subviews copy]) backingPropertiesChanged(sub);
+}
+static void viewSetWindow(NSView *self, SEL _cmd, NSWindow *window) {
+    NSWindow *old = self.window;
+    viewSetWindowDepth++;
+    ((void (*)(id, SEL, id))originalViewSetWindow)(self, _cmd, window);
+    viewSetWindowDepth--;
+    if (!viewSetWindowDepth && window && window != old && self.window == window) backingPropertiesChanged(self);
+}
+__attribute__((constructor)) static void viewBackingPropertiesOnWindow(void) {
+    Method m = class_getInstanceMethod([NSView class], sel_registerName("_setWindow:"));
+    if (m) originalViewSetWindow = method_setImplementation(m, (IMP)viewSetWindow);
+}
