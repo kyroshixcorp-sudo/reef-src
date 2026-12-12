@@ -94,10 +94,34 @@ Creator Studio apps):
 - QuickTime Player: files named on the command line open (`AppKitOpenArguments.m`, as macOS AppKit); mp4/mov H.264 +
   AAC play with picture and sound. Clean `~/Library/Saved Application State/com.apple.QuickTimePlayerX.savedState`
   between killed runs or a "Reopen windows?" alert takes the keys.
-- Photo Booth: main window. New frameworks ImageKit, OpenCL, IOPlatformPluginFamily, DisplayServices, login,
-  CPAnalytics; `AVCaptureDevice.systemPreferredCamera` finds a V4L2 camera (`tools/virtual-camera.sh` makes a
-  v4l2loopback one with SMPTE bars), but the preview stays black: CameraController never calls setCaptureDevice:
-  (not followed yet).
+- Photo Booth (branch `photobooth`): live preview of a V4L2 camera (`tools/virtual-camera.sh`: v4l2loopback
+  /dev/video10 with SMPTE bars), File > Take Photo counts down and saves the JPEG to the library, the Effects grid
+  shows and Sepia, Black and White, Plastic Camera, Color Pencil and the distortions with known kernels apply live and
+  in the photo (`tools/photobooth-demo.sh`). What it needed:
+  - `AppKitLaunchActivation.m`: activation after finishLaunching's queued work (Photo Booth chooses its camera in
+    work queued by applicationDidFinishLaunching: and starts the session from applicationDidBecomeActive:).
+  - AVFoundation: systemPreferredCamera KVO, published once after the camera is first asked for (Photo Booth sets its
+    camera status only from that observation).
+  - CoreImage: `imageWithCVPixelBuffer:` (420v, 2vuy, yuvs, BGRA), Metal contexts and `render:toMTLTexture:...`
+    (CPU render + blit on the command buffer), CICrop, CIAffineTransform.
+  - QuartzCore: private `-[CALayer size]`, `-[CAMetalLayer isDrawableAvailable]`; re-parenting a layer never sends it
+    `-removeFromSuperlayer` (macOS does not; Reef did, which killed LoadingLayer's first-frame observer).
+  - AppKit: private `-[NSBitmapImageRep _getCGImageRefCreateIfNecessary]` (else the JPEG had no image);
+    AudioToolbox `MusicDeviceStartNote/StopNote` (countdown beeps); Vision face tracking classes (no faces found).
+  - Evidence for each private method and behaviour: probes run on the Mac VM (macOS 26), see the commit messages.
+  - CoreImage for the effects: Vision face tracking classes (no faces found), CIConstantColorGenerator, a real
+    CICrop, CIColor class colours, `imageWithContentsOfURL:`, the variadic `-[CIFilter apply:]`, and Photo Booth's
+    kernel-language kernels (fishEye, funHouse, CIMirrorEdge) run natively (`CoreImageKernels.m`).
+  - Preview orientation: upside down on Reef. Photo Booth's EffectLayer is a CAMetalLayer with framebufferOnly NO
+    (setFramebufferOnly: 0 after setPixelFormat: 80) and Photo Booth scales frames by (-s, s) only. The same calls on
+    macOS 26 in the Mac VM (probe: CIContext render:toMTLTexture: into a framebufferOnly-NO drawable, presented in a
+    window) show the image upside down too, so Reef matches the VM; real Apple hardware is not verified. The saved
+    photo (createCGImage path) is upright. Effects: Glow, Comic Book, Thermal, X-Ray
+    render white or dark (CIBloom, CIColorMap, CIColorPosterize, ... are not in Reef's Core Image, which passes unknown
+    filters through), CITemperatureAndTint is passed through; face effects find no face (no detector); the effect
+    labels sit off their tiles; View > Next Page of Effects does nothing (the page arrow works).
+  - Debug aids (AppKit wrapper): `REEF_DUMP_LAYER_TREE=secs`, `REEF_LOG_NOTIFICATION=name`,
+    `REEF_DEBUG_WATCH_REMOVE=Class`, `REEF_LOG_EXCEPTIONS=1`; Photo Booth's own log: defaults `Log`, `Log Everything`.
 - Keynote, Pages, Numbers Creator Studio: welcome window; Keynote's Continue leads to "What's New in Keynote" (SwiftUI
   text renderer types added, `SwiftUI/Sources/SwiftUITextRenderer.swift`, exported through `ALIAS_RENAME`); its
   Continue then calls a NULL Swift closure from a dispatch block in TSApplication (not found yet; making missing weak
