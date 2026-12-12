@@ -64,9 +64,12 @@ and a few overlays are not written yet).
 State on 2026-12-12 (HEAD package and wrappers): window, project chooser and the new project's Create New Track sheet
 work (with `REEF_IGNORE_UNRECOGNIZED=1`; the Open Recent menu setup, a few NSSegmentedCell asset methods and
 `+[NSView focusView]` are still answered with zero). `CoreMIDI` now keeps virtual endpoints with their properties
-(`CoreMIDI/EVIDENCE.md`; without them GarageBand showed "Error in CoreMidi: 1"). Open: pressing Create for a MIDI track
-mostly crashes in `__dynamic_cast` called from MADSP `CConvReverbShell::GetRealLength` (Space Designer setup): the mapper
-of controller 4 points into the stack, so it is memory that was never a mapper (cause not found yet); runs are not
-always the same (an early over-release in a dispatch worker's autorelease pool was seen once). Test state: reef uses the
-passwd home, not `$HOME`; remove `~/Music/GarageBand/Untitled*.band`, the savedState and `NSRecentDocumentURLs` between
-runs, or GarageBand reopens the last project.
+(`CoreMIDI/EVIDENCE.md`; without them GarageBand showed "Error in CoreMidi: 1"). Pressing Create for a MIDI track
+crashed in `__dynamic_cast` (MADSP `CConvReverbShell::GetRealLength`, Space Designer setup): the loader dropped the addend
+of chained-fixup binds, so MADSP's type_infos pointed at `__si_class_type_info`'s vtable + 0 instead of + 16 and every
+virtual call on a type_info went two slots early (`search_below_dst` became `can_catch`). Fixed in `src/loader/linker.cpp`
+(inline 8-bit bind addend and the addend of `DYLD_CHAINED_IMPORT_ADDEND`/`ADDEND64` imports, as dyld); Create now makes
+the Classic Electric Piano track. Still seen once: an early over-release in a dispatch worker's autorelease pool.
+Test state: reef uses the passwd home, not `$HOME`; remove `~/Music/GarageBand/Untitled*.band`, the savedState,
+`NSRecentDocumentURLs` and `unsavedAutosavedURLs` (com.apple.garageband10.plist) between runs, or GarageBand reopens the
+last project.
