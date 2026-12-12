@@ -262,7 +262,7 @@ __attribute__((constructor)) static void addTextViewMethods(void) {
 }
 
 // Test aid: REEF_KEYS="seconds:key;seconds:key ..." types into the key window that many seconds after launch.
-// A key is a character, Space, Return, Escape or Delete, with "cmd+", "shift+", "alt+" or "ctrl+" in front for
+// A key is a character, Space, Return, Escape, Delete, Tab or an arrow (Left, Right, Up, Down), with "cmd+", "shift+", "alt+" or "ctrl+" in front for
 // modifiers, and "/milliseconds" behind to hold it (default 120).
 static void ReefPostKeyEvent(NSString *spec) {
     NSEventModifierFlags flags = 0;
@@ -285,6 +285,14 @@ static void ReefPostKeyEvent(NSString *spec) {
     else if ([spec isEqualToString:@"Return"]) { chars = @"\r"; code = 36; }
     else if ([spec isEqualToString:@"Escape"]) { chars = @"\x1b"; code = 53; }
     else if ([spec isEqualToString:@"Delete"]) { chars = @"\x7f"; code = 51; }
+    else if ([spec isEqualToString:@"Tab"]) { chars = @"\t"; code = 48; }
+    else if ([@[@"Left", @"Right", @"Down", @"Up"] containsObject:spec]) {
+        NSUInteger i = [@[@"Left", @"Right", @"Down", @"Up"] indexOfObject:spec];
+        unichar c = (unichar)(NSLeftArrowFunctionKey + (i == 0 ? 2 : i == 1 ? 3 : i == 2 ? 1 : 0));
+        chars = [NSString stringWithCharacters:&c length:1];
+        code = (unsigned short)(123 + i);   // kVK_LeftArrow, RightArrow, DownArrow, UpArrow
+        flags |= NSEventModifierFlagFunction | NSEventModifierFlagNumericPad;
+    }
     else {
         static const char *keys = "asdfhgzxcv?bqweryt123465=97-80]ou[ip?lj'k;\\,/nm.";
         const char *p = strchr(keys, tolower([spec characterAtIndex:0]));

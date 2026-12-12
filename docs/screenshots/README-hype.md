@@ -12,3 +12,5 @@
 - `hype/fail-10-scene-black-overlaps-timeline.png`: floating window; the scene draws black and over the timeline
 - `hype/fail-11-overlay-popup-placed-scene-black.png`: overlay child window placed over the scene; scene still black
 - `hype/12-scene-editor-dom-bridge.png`: scene editor with the DOM bridge: grey surroundings, white 600x400 scene, rulers
+- `hype/13-shapes-inserted.png`: Insert > Ellipse and Insert > Rectangle: elements, handles, timeline rows
+- `hype/14-animation-recorded.png`: Record Animation, playhead to 2 s, ellipse moved with arrow keys: keyframes and motion path
