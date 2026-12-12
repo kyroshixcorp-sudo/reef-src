@@ -24,3 +24,4 @@ installed into a private Reef root. `fail-` marks a failure that was fixed (or i
 ## Pages and Numbers Creator Studio (macOS 26)
 - pages-01-welcome-to-pages.png, numbers-01-welcome-to-numbers.png: their welcome windows, with the same fixes as
   Keynote; Numbers also needed SwiftUI's Color(cgColor:).
+- kn-02-whats-new.png: after Continue, "What's New in Keynote" (needed SwiftUI's text renderer types).
