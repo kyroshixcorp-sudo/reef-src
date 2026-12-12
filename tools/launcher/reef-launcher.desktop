@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Reef Launcher
+Comment=Drop a Mac app and run it on Linux
+Exec=sh -c 'exec python3 "$(dirname "$0")/reef-launcher.py" "$@"' %k %F
+Icon=application-x-executable
+Categories=Utility;
+Terminal=false
