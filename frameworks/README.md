@@ -77,7 +77,10 @@ spinning in `dispatch_async`), and the loader's watchdog (`src/loader/realtime.c
 75 ms without blocking and promotes it again later. The old SIGXCPU demotion never worked: RealtimeKit sets
 `SCHED_RESET_ON_FORK` and `sched_setscheduler(SCHED_OTHER)` without it is EPERM (`tests/realtime/run.sh`). The bring-up
 aid `REEF_REALTIME=0` (no real-time threads, as without RealtimeKit) is no longer needed; `REEF_RT_DEBUG=1` prints the
-watched threads. Still seen once: an early over-release in a dispatch worker's autorelease pool.
+watched threads. Recording works: R starts it (metronome count, the LCD shows the record mark and the chords), Musical Typing notes are
+recorded, Space stops, Return goes back and Space plays the notes back at their recorded times (measured on the null
+sink). The arrange area does not draw the region, the track name or the lane yet (GarageBand's MAWorkspace, MAGUI and
+MAVectorUIKit draw with Metal; not investigated). Still seen once: an early over-release in a dispatch worker's autorelease pool.
 Test state: reef uses the passwd home, not `$HOME`; remove `~/Music/GarageBand/Untitled*.band`, the savedState,
 `NSRecentDocumentURLs` and `unsavedAutosavedURLs` (com.apple.garageband10.plist) between runs, or GarageBand reopens the
 last project.
