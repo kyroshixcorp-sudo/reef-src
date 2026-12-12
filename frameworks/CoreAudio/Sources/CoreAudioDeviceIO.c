@@ -67,11 +67,18 @@ int ReefDeviceIsRunning(AudioObjectID device) {
 }
 
 // A started device does its first IO cycle a little later, as on Apple's HAL (the device and its IO thread start up
-// first): GarageBand starts its devices and only then builds the buffers its IO procs use; a proc called at once
-// sometimes ran before them (SIGSEGV at 0x8 in its input proc). Two IO cycles of the device, at least 20 ms.
-static UInt64 startLatency(void) {
-    UInt64 cycles = (UInt64)(2.0 * frameSize / queueRate * 1e9);
-    return cycles > 20000000 ? cycles : 20000000;   // mach ticks are nanoseconds on Reef
+// first): GarageBand starts its devices (MD::Init) and only then builds the buffers its IO procs use
+// (BuildIODriverStruct); a proc called too early ran before them (SIGSEGV at 0x8 in its input proc).
+// Measured on the Mac VM (tests/coreaudio/halstart.c, CoreAudio/EVIDENCE.md): AudioDeviceStart is synchronous and the first
+// IOProc call comes 7-10 ms (about one IO cycle) after it returns, 20-100 ms after the call, 350 ms after the call
+// for the first start of the process (the HAL engine starts cold). Here: the first cycle of a proc comes at least
+// one IO cycle after AudioDeviceStart returns, and at least 25 ms (350 ms for the process's first start) after the
+// call. Under a heavy load GarageBand's main thread was preempted for longer than the old 20 ms between the two.
+static UInt64 ioPeriod(void) {
+    return (UInt64)((Float64)frameSize / queueRate * 1e9);   // mach ticks are nanoseconds on Reef
+}
+static UInt64 startLatency(int cold) {
+    return cold ? 350000000 : 25000000;
 }
 
 // One IO cycle of every started proc on a slice of frames, with time stamps from the sample time (the host time
@@ -190,12 +197,16 @@ OSStatus AudioDeviceDestroyIOProcID(AudioObjectID device, AudioDeviceIOProcID id
 }
 
 OSStatus AudioDeviceStart(AudioObjectID device, AudioDeviceIOProcID id) {
+    static int started;   // the process started a device before (the HAL engine is warm)
     AudioObjectID output = 0;
+    const UInt64 called = mach_absolute_time();
     pthread_mutex_lock(&lock);
+    const UInt64 first = called + startLatency(!started);
+    started = 1;
     for (struct proc *p = procs; p; p = p->next) {
         if (p->device == device && (!id || p == (struct proc *)id) && !p->started) {
             p->started = 1;
-            p->firstCycle = mach_absolute_time() + startLatency();
+            p->firstCycle = first;
         }
         if (p->started && !p->input) output = p->device;
     }
@@ -206,6 +217,13 @@ OSStatus AudioDeviceStart(AudioObjectID device, AudioDeviceIOProcID id) {
         AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, 0, NULL, &size, &output);
     }
     OSStatus r = startQueue(output);
+    // the first IO cycle comes at least one IO cycle after the return
+    const UInt64 returned = mach_absolute_time() + ioPeriod();
+    pthread_mutex_lock(&lock);
+    for (struct proc *p = procs; p; p = p->next)
+        if (p->started && p->firstCycle == first && first < returned)   // the procs started by this call
+            p->firstCycle = returned;
+    pthread_mutex_unlock(&lock);
     if (getenv("REEF_LOG_HAL")) fprintf(stderr, "hal: start %u -> %d\n", device, (int)r);
     return r;
 }
