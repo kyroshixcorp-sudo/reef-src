@@ -63,7 +63,19 @@ public struct Color {
     public init(hue a0: Swift.Double, saturation a1: Swift.Double, brightness a2: Swift.Double, opacity a3: Swift.Double) {
         self.init(provider: SwiftUI.PlatformColorBox(NSColor(calibratedHue: a0, saturation: a1, brightness: a2, alpha: a3)))
     }
-    public static var transferRepresentation: CoreTransferable.DataRepresentation<SwiftUI.Color> { _skeleton() }
+    public static var transferRepresentation: CoreTransferable.DataRepresentation<SwiftUI.Color> {
+        // an archived NSColor under the pasteboard colour type; unarchived into a platform colour
+        CoreTransferable.DataRepresentation(contentType: UniformTypeIdentifiers.UTType(importedAs: "com.apple.cocoa.pasteboard.color", conformingTo: nil),
+            exporting: { color in
+                try NSKeyedArchiver.archivedData(withRootObject: NSColor(color), requiringSecureCoding: true)
+            },
+            importing: { data in
+                guard let color = try NSKeyedUnarchiver.unarchivedObject(ofClass: NSColor.self, from: data) else {
+                    throw CocoaError(.coderReadCorrupt)
+                }
+                return SwiftUI.Color(provider: SwiftUI.PlatformColorBox(color))
+            })
+    }
     public init(_ a0: DeveloperToolsSupport.ColorResource) { self.init(provider: SwiftUI.PlatformColorBox(NSColor(resource: a0))) }
     public func mix(with a0: SwiftUI.Color, by a1: Swift.Double, `in` a2: SwiftUI.Gradient.ColorSpace) -> SwiftUI.Color {
         Color(provider: SwiftUI.ColorMixBox(base: provider, other: a0.provider, fraction: a1, colorSpace: a2))

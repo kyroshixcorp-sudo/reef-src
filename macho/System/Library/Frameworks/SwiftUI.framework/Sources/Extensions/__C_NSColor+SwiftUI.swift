@@ -18,5 +18,9 @@ import Metal
 import os
 
 extension NSColor {
-    public convenience init(_ a0: SwiftUI.Color) { _skeleton() }
+    public convenience init(_ a0: SwiftUI.Color) {
+        // the colour resolved in a default environment, its components encoded back to sRGB
+        let resolved = a0.provider.resolve(in: SwiftUI.EnvironmentValues())
+        self.init(srgbRed: CGFloat(resolved.red), green: CGFloat(resolved.green), blue: CGFloat(resolved.blue), alpha: CGFloat(resolved.opacity))
+    }
 }
