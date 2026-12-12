@@ -112,14 +112,20 @@ Creator Studio apps):
   - CoreImage for the effects: Vision face tracking classes (no faces found), CIConstantColorGenerator, a real
     CICrop, CIColor class colours, `imageWithContentsOfURL:`, the variadic `-[CIFilter apply:]`, and Photo Booth's
     kernel-language kernels (fishEye, funHouse, CIMirrorEdge) run natively (`CoreImageKernels.m`).
-  - Preview orientation: upside down on Reef. Photo Booth's EffectLayer is a CAMetalLayer with framebufferOnly NO
-    (setFramebufferOnly: 0 after setPixelFormat: 80) and Photo Booth scales frames by (-s, s) only. The same calls on
-    macOS 26 in the Mac VM (probe: CIContext render:toMTLTexture: into a framebufferOnly-NO drawable, presented in a
-    window) show the image upside down too, so Reef matches the VM; real Apple hardware is not verified. The saved
-    photo (createCGImage path) is upright. Effects: Glow, Comic Book, Thermal, X-Ray
-    render white or dark (CIBloom, CIColorMap, CIColorPosterize, ... are not in Reef's Core Image, which passes unknown
-    filters through), CITemperatureAndTint is passed through; face effects find no face (no detector); the effect
-    labels sit off their tiles; View > Next Page of Effects does nothing (the page arrow works).
+  - Preview orientation: `-[CIContext render:toMTLTexture:...]` writes the top row of the rendered bounds to texture
+    row 0 (Metal's origin is at the top left; Apple's MTKView samples render straight into drawable.texture and show
+    the image upright). With that the preview and the Effects tiles are upright and mirrored like on a Mac (checked
+    with a photo as camera source; an earlier Mac VM probe suggested the opposite, but the VM's Metal is paravirtual).
+  - Effects (`CoreImagePixelFilters.m`, CPU): CIGaussianBlur, CIBloom, CIGloom, CIColorPosterize, CIVignette,
+    CIDotScreen, CISourceOver/CIMultiplyCompositing, CIOverlayBlendMode, CIBlendWithMask, CITwirl/CIBump/CIPinch/
+    CICircleSplashDistortion, CIKaleidoscope. Working on the autumn photo: Sepia, Black and White, Plastic Camera,
+    Comic Book, Color Pencil, Dent, Twirl, Squeeze, Mirror, Light Tunnel, Fish Eye, Stretch (Bulge weak). Not working:
+    Glow (white), Thermal Camera (red), X-Ray (black); CITemperatureAndTint and CIColorDodgeBlendMode are written but
+    off (they broke Black and White and Color Pencil); face effects find no face. After an effect is chosen the
+    Effects button does not open the grid again; a tile of the grid stays over the title bar after a page change
+    until a repaint. `REEF_CI_OFF=CIName,...` and `REEF_CI_LOG=1` help find which filter breaks an effect.
+  - Demo: `tools/photobooth-demo.sh` (window frame preference 960x720 centred, Effects by title, Comic Book or
+    `PB_EFFECT=bw|sepia|pencil|plastic`, Take Photo); `tools/virtual-camera.sh` shows `CAMERA_IMAGE` or colour bars.
   - Debug aids (AppKit wrapper): `REEF_DUMP_LAYER_TREE=secs`, `REEF_LOG_NOTIFICATION=name`,
     `REEF_DEBUG_WATCH_REMOVE=Class`, `REEF_LOG_EXCEPTIONS=1`; Photo Booth's own log: defaults `Log`, `Log Everything`.
 - Keynote, Pages, Numbers Creator Studio: welcome window; Keynote's Continue leads to "What's New in Keynote" (SwiftUI
