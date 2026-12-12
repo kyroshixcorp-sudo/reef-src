@@ -15,6 +15,12 @@ final class ReefDispatchQueueExecutor: SerialExecutor {
         queue.async { job.runSynchronously(on: executor) }
     }
 
+    // Code that runs on the queue outside a job (a block submitted to the queue) is isolated to it as well: as
+    // Apple's DispatchSerialQueue, the check is that the current thread runs the queue.
+    func checkIsolated() {
+        dispatchPrecondition(condition: .onQueue(unsafeBitCast(self, to: DispatchQueue.self)))
+    }
+
     func asUnownedSerialExecutor() -> UnownedSerialExecutor {
         UnownedSerialExecutor(ordinary: self)
     }
