@@ -10,3 +10,8 @@ installed into a private Reef root. `fail-` marks a failure that was fixed (or i
 - qt-03-mp4-playing.png: H.264/AAC mp4 playing (rebuilt AVFoundation, AVKit, PhotosFormats...), 440 Hz tone heard
   on the PulseAudio null sink
 - qt-04-mov-playing.png: the same clip as a QuickTime .mov
+
+## Photo Booth (macOS 26)
+- pb-01-main-window-no-camera.png: main window with the shutter, photo/video switch and Effects button (no camera on
+  the test machine: black preview, Effects disabled). Needed ImageKit, OpenCL, IOPlatformPluginFamily,
+  DisplayServices, login, CPAnalytics and imports of AppKit, CoreGraphics, CoreVideo, VideoToolbox, Quartz, libSystem.
