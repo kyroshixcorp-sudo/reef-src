@@ -23,3 +23,7 @@
 - `hype/21-final-animation-frame.png`: one frame of it
 - `hype/hype-demo-timelapse-first-version.mp4`: timelapse of a headless run of the first, shorter version of the script
   (Hype's window being driven, then the export in Firefox)
+- `kwin/hype-kwin-before.png`, `kwin/hype-kwin-after.png`: Hype on KDE Plasma 6 / KWin before and after commit c2b2128
+  (the overlay popup flipped above its anchor, then in place); `kwin/hype-sway-after.png`: the same build on headless sway.
+- `kwin/pb-kwin-stray-tile.png`: Photo Booth on KWin after choosing an effect on the second Effects page: a camera tile of
+  the grid stays at the window's top left over the title (not fixed).

@@ -172,6 +172,8 @@ Export as HTML5 > Folder (`tools/hype-demo.py` builds a 20 s animation that way)
   is opaque). `REEF_LOG_DOM=1` traces the DOM calls; `REEF_EVAL="secs:script"` evaluates a script in every web view.
 - `AppKit`: borderless child windows become popups of their parent at their place (Reef made them toplevels the
   compositor placed anywhere); `NSWorkspace openURLs:withApplicationAtURL:options:configuration:error:`.
+  The popups have no grab, and `src/appkit-host` gives popups without a grab no flip or slide: KWin flipped the scene
+  overlay above the scene editor (over the title bar), sway did not (docs/screenshots/kwin).
 - Test aids added: arrow keys and Tab in `REEF_KEYS`; `REEF_COLORWELL="secs:N:#rrggbb"` (Nth visible colour well, binding
   and action); `REEF_FOCUS="secs:Class"`; `REEF_SAVE_PANEL="path|path"` (answers save/open panels in turn without
   showing them); `REEF_OPEN_URL_LOG=file` (logs URLs instead of opening them); `REEF_LOG_CHILD_WINDOWS=1`.
