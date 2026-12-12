@@ -20,3 +20,7 @@ installed into a private Reef root. `fail-` marks a failure that was fixed (or i
 - kn-01-welcome-to-keynote.png: first start, "Creator Studio / Welcome to Keynote" with the analytics notice and
   Continue (with `reef --stub-missing=zero`). Needed StoreKit 2 members, the Dispatch serial queue overlay, Accounts,
   content headroom colours and about 190 string constants.
+
+## Pages and Numbers Creator Studio (macOS 26)
+- pages-01-welcome-to-pages.png, numbers-01-welcome-to-numbers.png: their welcome windows, with the same fixes as
+  Keynote; Numbers also needed SwiftUI's Color(cgColor:).
