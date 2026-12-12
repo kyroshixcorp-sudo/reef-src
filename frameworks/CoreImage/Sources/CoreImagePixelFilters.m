@@ -7,8 +7,8 @@
 // CIKaleidoscope). Photo Booth builds its Glow, Comic Book, Thermal Camera, X-Ray and page 3 distortion effects from
 // these (the filter names are in its binary). Parameters, defaults and formulas follow Apple's Core Image Filter
 // Reference; images are 8-bit premultiplied RGBA, so results are close to, not bit-identical with, macOS.
-// CITemperatureAndTint and CIColorDodgeBlendMode are implemented but not enabled: with the values Photo Booth passes
-// they turned Black and White black and Color Pencil white (formulas not matched to the Mac VM yet).
+// CIColorControls, CIColorInvert and CITemperatureAndTint work in linear light as on macOS (see
+// -reefLinearColorFilter:); CIColorDodgeBlendMode is written but not enabled (it turned Color Pencil white).
 
 #import <AppKit/AppKit.h>
 #import <CoreImage/CoreImage.h>
@@ -25,7 +25,9 @@ static NSArray<NSString *> *ReefPixelFilterNames(void)
         names = @[ @"CIGaussianBlur", @"CIBloom", @"CIGloom", @"CIColorPosterize",
                    @"CIVignette", @"CIDotScreen", @"CISourceOverCompositing", @"CIMultiplyCompositing",
                    @"CIOverlayBlendMode", @"CIBlendWithMask", @"CITwirlDistortion",
-                   @"CIBumpDistortion", @"CIPinchDistortion", @"CICircleSplashDistortion", @"CIKaleidoscope" ];
+                   @"CIBumpDistortion", @"CIPinchDistortion", @"CICircleSplashDistortion", @"CIKaleidoscope",
+                   @"CIColorControls", @"CIColorInvert", @"CITemperatureAndTint", @"CIColorDodgeBlendMode",
+                   @"CIAffineTile", @"CIMotionBlur" ];
     });
     return names;
 }
@@ -136,18 +138,6 @@ static void ReefSample(const ReefBitmap *b, double x, double y, float *out)
     }
 }
 
-// Black body colour (linear-ish sRGB, normalised) for a temperature in kelvin; used by CITemperatureAndTint.
-static void ReefKelvin(double k, double tint, double rgb[3])
-{
-    double t = fmin(fmax(k, 1000), 40000) / 100, r, g, b;
-    r = t <= 66 ? 255 : 329.698727446 * pow(t - 60, -0.1332047592);
-    g = t <= 66 ? 99.4708025861 * log(t) - 161.1195681661 : 288.1221695283 * pow(t - 60, -0.0755148492);
-    b = t >= 66 ? 255 : (t <= 19 ? 0 : 138.5177312231 * log(t - 10) - 305.0447927307);
-    rgb[0] = fmin(fmax(r, 1), 255) / 255;
-    rgb[1] = fmin(fmax(g, 1), 255) / 255 * (1 - tint / 1000.0);
-    rgb[2] = fmin(fmax(b, 1), 255) / 255;
-}
-
 @interface ReefPixelFilter : CIFilter
 @property (nonatomic, copy) NSString *reefName;
 @property (nonatomic, strong) NSMutableDictionary *reefValues;
@@ -194,6 +184,157 @@ static void ReefKelvin(double k, double tint, double rgb[3])
     return copy;
 }
 
+
+// Colour filters work in Core Image's working space, linear sRGB with values outside 0...1 kept (measured on macOS 26
+// in the Mac VM with kCIFormatRGBAf renders in extended linear sRGB):
+// - CIColorControls: x = mix(luminance, rgb, saturation) with Rec. 709 weights (0.2125, 0.7154, 0.0721), then
+//   (x - 0.5) * contrast + 0.5 + brightness (grey 0.5 with brightness 0.1, contrast 1.25 -> 0.6; saturation 0,
+//   brightness -1, contrast 2.45: luminance 1 -> 0.725, 0.2125 -> -1.2044).
+// - CIColorInvert: 1 - x per channel (linear: sRGB grey 0.5 inverts to a light grey).
+// - CITemperatureAndTint: a 3x3 matrix per neutral/target pair. Only the pair Photo Booth's Thermal Camera passes is
+//   known (6500/500 -> 1000/300, columns measured on the VM); other pairs pass the image through as before.
+// The 8-bit result is clamped; the unclamped linear values ride along with the image, so the next of these filters
+// that gets exactly that image (Thermal: CITemperatureAndTint then CIColorControls) continues from them, as Core
+// Image's float pipeline does.
+static const void *kReefLinearKey = &kReefLinearKey;
+static const void *kReefTiledKey = &kReefTiledKey;
+static const void *kReefMotionKey = &kReefMotionKey;
+static float ReefToLinear(float v) { return v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f); }
+static float ReefToSRGB(float v)
+{
+    v = fminf(fmaxf(v, 0), 1);
+    return v <= 0.0031308f ? v * 12.92f : 1.055f * powf(v, 1 / 2.4f) - 0.055f;
+}
+- (CIImage *)reefLinearColorFilter:(CIImage *)input
+{
+    NSString *n = _reefName;
+    CGRect rect = CGRectIntegral(input.extent);
+    if (CGRectIsEmpty(rect) || ReefIsHuge(rect)) return input;
+    double m[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+    if ([n isEqualToString:@"CITemperatureAndTint"]) {
+        CIVector *from = [self vector:@"inputNeutral" default:[CIVector vectorWithX:6500 Y:0]];
+        CIVector *to = [self vector:@"inputTargetNeutral" default:[CIVector vectorWithX:6500 Y:0]];
+        if (!(from.X == 6500 && from.Y == 500 && to.X == 1000 && to.Y == 300)) return input;
+        const double thermal[9] = { 1.9800, 1.3542, 0.3473, -0.1004, 0.5881, 0.2886, -0.1373, -0.4549, -4.6127 };
+        memcpy(m, thermal, sizeof m);
+    }
+    size_t count = (size_t)rect.size.width * (size_t)rect.size.height;
+    NSData *carried = objc_getAssociatedObject(input, kReefLinearKey);
+    float *lin = malloc(count * 4 * sizeof(float));
+    if (carried.length == count * 4 * sizeof(float)) memcpy(lin, carried.bytes, carried.length);
+    else {
+        ReefBitmap src = ReefRender(input, rect);
+        for (size_t i = 0; i < count; i++) {
+            float a = src.p[i * 4 + 3];
+            for (int c = 0; c < 3; c++) lin[i * 4 + c] = a > 0 ? ReefToLinear(src.p[i * 4 + c] / a) : 0;
+            lin[i * 4 + 3] = a;
+        }
+        free(src.p);
+    }
+    double sat = [self number:@"inputSaturation" default:1], bright = [self number:@"inputBrightness" default:0];
+    double contrast = [self number:@"inputContrast" default:1];
+    ReefBitmap out = { (size_t)rect.size.width, (size_t)rect.size.height, rect, malloc(count * 4 * sizeof(float)) };
+    for (size_t i = 0; i < count; i++) {
+        float *q = lin + i * 4;
+        double r = q[0], g = q[1], b = q[2];
+        if ([n isEqualToString:@"CIColorControls"]) {
+            double l = 0.2125 * r + 0.7154 * g + 0.0721 * b;
+            r = (l + (r - l) * sat - 0.5) * contrast + 0.5 + bright;
+            g = (l + (g - l) * sat - 0.5) * contrast + 0.5 + bright;
+            b = (l + (b - l) * sat - 0.5) * contrast + 0.5 + bright;
+        } else if ([n isEqualToString:@"CIColorInvert"]) {
+            r = 1 - r, g = 1 - g, b = 1 - b;
+        } else {
+            double x = m[0] * r + m[1] * g + m[2] * b, y = m[3] * r + m[4] * g + m[5] * b, z = m[6] * r + m[7] * g + m[8] * b;
+            r = x, g = y, b = z;
+        }
+        q[0] = (float)r, q[1] = (float)g, q[2] = (float)b;
+        float a = q[3];
+        for (int c = 0; c < 3; c++) out.p[i * 4 + c] = ReefToSRGB(q[c]) * a;
+        out.p[i * 4 + 3] = a;
+    }
+    CIImage *image = ReefImageFromBitmap(out);
+    objc_setAssociatedObject(image, kReefLinearKey, [NSData dataWithBytesNoCopy:lin length:count * 4 * sizeof(float)],
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return image;
+}
+
+// CIAffineTile repeats the image over the whole plane (infinite extent on macOS). Here whole tiles cover at least
+// 1920x1440 pixels from the tile's origin, enough for the camera frames the result is cropped to. The transform's scale
+// changes the tile size; a transform with a zero scale (Photo Booth's pencil shading passes one) keeps the image's.
+- (CIImage *)reefAffineTile:(CIImage *)input
+{
+    CGRect tile = CGRectIntegral(input.extent);
+    if (CGRectIsEmpty(tile) || ReefIsHuge(tile)) return input;
+    // Photo Booth tiles the same still image for every frame: the result is kept with that image.
+    CIImage *cached = objc_getAssociatedObject(input, kReefTiledKey);
+    if (cached) return cached;
+    id t = _reefValues[@"inputTransform"];
+    CGAffineTransform m = CGAffineTransformIdentity;
+    if ([t isKindOfClass:[NSAffineTransform class]]) {
+        NSAffineTransformStruct a = [(NSAffineTransform *)t transformStruct];
+        m = CGAffineTransformMake(a.m11, a.m12, a.m21, a.m22, 0, 0);
+    } else if ([t isKindOfClass:[NSValue class]]) [(NSValue *)t getValue:&m size:sizeof m];
+    m.tx = m.ty = 0;
+    CIImage *one = fabs(m.a * m.d - m.b * m.c) > 1e-6 ? [input imageByApplyingTransform:m] : input;
+    tile = CGRectIntegral(one.extent);
+    size_t tw = (size_t)tile.size.width, th = (size_t)tile.size.height;
+    size_t nx = (size_t)ceil(1920.0 / tw), ny = (size_t)ceil(1440.0 / th);
+    size_t w = tw * nx, h = th * ny;
+    uint8_t *cell = malloc(tw * th * 4);
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    [[CIContext contextWithOptions:nil] render:one toBitmap:cell rowBytes:tw * 4 bounds:tile format:kCIFormatRGBA8 colorSpace:space];
+    CFMutableDataRef data = CFDataCreateMutable(NULL, w * h * 4);
+    CFDataSetLength(data, w * h * 4);
+    uint8_t *px = CFDataGetMutableBytePtr(data);
+    for (size_t y = 0; y < h; y++)
+        for (size_t i = 0; i < nx; i++) memcpy(px + (y * w + i * tw) * 4, cell + (y % th) * tw * 4, tw * 4);
+    free(cell);
+    CGDataProviderRef provider = CGDataProviderCreateWithCFData(data);
+    CFRelease(data);
+    CGImageRef cg = CGImageCreate(w, h, 8, 32, w * 4, space, kCGImageAlphaPremultipliedLast, provider, NULL, false, kCGRenderingIntentDefault);
+    CGDataProviderRelease(provider);
+    CGColorSpaceRelease(space);
+    // Rows of whole tiles from the tile's own origin, so the pattern lines up as on macOS.
+    CIImage *out = [[CIImage imageWithCGImage:cg] imageByApplyingTransform:CGAffineTransformMakeTranslation(tile.origin.x, tile.origin.y)];
+    CGImageRelease(cg);
+    objc_setAssociatedObject(input, kReefTiledKey, out, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return out;
+}
+
+// CIMotionBlur: the average along a line of 2 * radius through each pixel at inputAngle (Core Image weights the
+// samples; a box is close for the pencil strokes Photo Booth makes with it). The result is kept with its input
+// image, which Photo Booth's pencil shading passes unchanged for every frame.
+- (CIImage *)reefMotionBlur:(CIImage *)input
+{
+    double radius = [self number:@"inputRadius" default:20], angle = [self number:@"inputAngle" default:0];
+    NSString *key = [NSString stringWithFormat:@"%g/%g", radius, angle];
+    NSDictionary *cached = objc_getAssociatedObject(input, kReefMotionKey);
+    if (cached[key]) return cached[key];
+    CGRect rect = CGRectIntegral(input.extent);
+    if (CGRectIsEmpty(rect) || ReefIsHuge(rect) || radius < 1) return input;
+    ReefBitmap src = ReefRender(input, rect);
+    ReefBitmap out = { src.w, src.h, rect, calloc(src.w * src.h * 4, sizeof(float)) };
+    int steps = (int)ceil(radius);
+    double dx = cos(angle), dy = -sin(angle);
+    for (size_t y = 0; y < src.h; y++)
+        for (size_t x = 0; x < src.w; x++) {
+            float acc[4] = { 0 };
+            for (int k = -steps; k <= steps; k++) {
+                long sx = lround(x + k * dx), sy = lround(y + k * dy);
+                sx = sx < 0 ? 0 : sx >= (long)src.w ? (long)src.w - 1 : sx;
+                sy = sy < 0 ? 0 : sy >= (long)src.h ? (long)src.h - 1 : sy;
+                const float *q = src.p + ((size_t)sy * src.w + (size_t)sx) * 4;
+                for (int c = 0; c < 4; c++) acc[c] += q[c];
+            }
+            for (int c = 0; c < 4; c++) out.p[(y * src.w + x) * 4 + c] = acc[c] / (2 * steps + 1);
+        }
+    free(src.p);
+    CIImage *result = ReefImageFromBitmap(out);
+    objc_setAssociatedObject(input, kReefMotionKey, @{ key : result }, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return result;
+}
+
 - (CIImage *)outputImage
 {
     CIImage *input = _reefValues[kCIInputImageKey];
@@ -202,6 +343,10 @@ static void ReefKelvin(double k, double tint, double rgb[3])
     BOOL blend = [n hasSuffix:@"Compositing"] || [n hasSuffix:@"BlendMode"] || [n isEqualToString:@"CIBlendWithMask"];
     if (!input) return blend ? background : nil;
     if (blend && !background) return input;
+    if ([n isEqualToString:@"CIAffineTile"]) return [self reefAffineTile:input];
+    if ([n isEqualToString:@"CIMotionBlur"]) return [self reefMotionBlur:input];
+    if ([n isEqualToString:@"CIColorControls"] || [n isEqualToString:@"CIColorInvert"] || [n isEqualToString:@"CITemperatureAndTint"])
+        return [self reefLinearColorFilter:input];
     CGRect rect = input.extent;
     if (blend) {
         CGRect a = input.extent, b = background.extent;
@@ -266,20 +411,6 @@ static void ReefKelvin(double k, double tint, double rgb[3])
             if (a <= 0) continue;
             for (int c = 0; c < 3; c++) p[i * 4 + c] = (float)(floor(p[i * 4 + c] / a * levels) / levels) * a;
         }
-        return ReefImageFromBitmap(src);
-    }
-    if ([n isEqualToString:@"CITemperatureAndTint"]) {
-        CIVector *neutral = [self vector:@"inputNeutral" default:[CIVector vectorWithX:6500 Y:0]];
-        CIVector *target = [self vector:@"inputTargetNeutral" default:[CIVector vectorWithX:6500 Y:0]];
-        double from[3], to[3];
-        ReefKelvin(neutral.X, neutral.Y, from);
-        ReefKelvin(target.X, target.Y, to);
-        float gain[3];
-        for (int c = 0; c < 3; c++) gain[c] = (float)(from[c] / to[c]);
-        float m = fmaxf(gain[0], fmaxf(gain[1], gain[2]));
-        for (int c = 0; c < 3; c++) gain[c] /= m;
-        for (size_t i = 0; i < count; i++)
-            for (int c = 0; c < 3; c++) p[i * 4 + c] *= gain[c];
         return ReefImageFromBitmap(src);
     }
     if ([n isEqualToString:@"CIVignette"]) {
