@@ -9,13 +9,14 @@
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
+#import <objc/objc-exception.h>
 
 static void ReefDumpLayer(CALayer *layer, int depth)
 {
     CATransform3D t = layer.transform;
-    fprintf(stderr, "%*s%s %p name %s bg %s frame %s%s opacity %.2f%s%s sublayers %lu\n", depth * 2, "", object_getClassName(layer),
+    fprintf(stderr, "%*s%s %p name %s bg %s frame %s%s%s opacity %.2f%s%s sublayers %lu\n", depth * 2, "", object_getClassName(layer),
             (__bridge void *)layer, layer.name.UTF8String ?: "-",
-            layer.backgroundColor ? [NSColor colorWithCGColor:layer.backgroundColor].description.UTF8String : "-", NSStringFromRect(NSRectFromCGRect(layer.frame)).UTF8String, layer.hidden ? " hidden" : "",
+            layer.backgroundColor ? [NSColor colorWithCGColor:layer.backgroundColor].description.UTF8String : "-", NSStringFromRect(NSRectFromCGRect(layer.frame)).UTF8String, layer.hidden ? " hidden" : "", layer.geometryFlipped ? " geometryFlipped" : "",
             layer.opacity, CATransform3DIsIdentity(t) ? "" : " transformed",
             layer.delegate ? [NSString stringWithFormat:@" delegate %s", object_getClassName(layer.delegate)].UTF8String : "",
             (unsigned long)layer.sublayers.count);
@@ -67,4 +68,20 @@ __attribute__((constructor)) static void ReefWatchRemove(void)
         fprintf(stderr, "removeFromSuperlayer sent to %s %p\n%s\n", cls, (__bridge void *)self, NSThread.callStackSymbols.description.UTF8String);
         ((void (*)(id, SEL))orig)(self, @selector(removeFromSuperlayer));
     }));
+}
+
+// REEF_LOG_EXCEPTIONS=1 prints every Objective-C exception thrown (name, reason, call stack) before it unwinds.
+static objc_exception_preprocessor reefPreviousPreprocessor;
+static id ReefLogException(id exception)
+{
+    if ([exception isKindOfClass:[NSException class]]) {
+        NSException *e = exception;
+        fprintf(stderr, "exception %s: %s\n%s\n", e.name.UTF8String, e.reason.UTF8String,
+                NSThread.callStackSymbols.description.UTF8String);
+    }
+    return reefPreviousPreprocessor ? reefPreviousPreprocessor(exception) : exception;
+}
+__attribute__((constructor)) static void ReefLogExceptionsAtLaunch(void)
+{
+    if (getenv("REEF_LOG_EXCEPTIONS")) reefPreviousPreprocessor = objc_setExceptionPreprocessor(ReefLogException);
 }
