@@ -7,10 +7,15 @@
 #include "host.h"
 
 #include <atomic>
+#include <cerrno>
 #include <cstdint>
 #include <dlfcn.h>
 #include <mutex>
+#include <sched.h>
+#include <signal.h>
 #include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 namespace cutefish::reef {
 
@@ -72,6 +77,24 @@ static bool property(const Systemd* functions, void* bus, const char* name, cons
     return found;
 }
 
+// XNU demotes a real-time thread that runs far beyond its computation (the scheduler's fail-safe) and lets the program go
+// on; Linux kills the whole process when a real-time thread reaches RLIMIT_RTTIME without blocking. The soft limit is half
+// of the hard one, and SIGXCPU at the soft limit turns the thread back into a normal one before the kill.
+static void demoteRealtimeThread(int)
+{
+    // The kernel sends SIGXCPU of RLIMIT_RTTIME to the process, and delivers it to the thread that ran too long (it is the
+    // current one and does not block it). Only system calls: this runs in a signal handler.
+    const int saved = errno;
+    const long policy = syscall(SYS_sched_getscheduler, 0);
+    if (policy >= 0 && ((policy & ~SCHED_RESET_ON_FORK) == SCHED_FIFO || (policy & ~SCHED_RESET_ON_FORK) == SCHED_RR)) {
+        sched_param parameters = {};
+        syscall(SYS_sched_setscheduler, 0, SCHED_OTHER, &parameters);
+        static const char message[] = "reef: a real-time thread ran too long, demoted (fail-safe)\n";
+        (void)!write(2, message, sizeof message - 1);
+    }
+    errno = saved;
+}
+
 static int makeThreadRealtime(uint64_t thread)
 {
     if (unavailable)
@@ -94,8 +117,13 @@ static int makeThreadRealtime(uint64_t thread)
     // RealtimeKit only accepts threads that cannot run longer than it allows.
     rlimit current = {};
     if (getrlimit(RLIMIT_RTTIME, &current) == 0 && (current.rlim_max == RLIM_INFINITY || rlim_t(limit) < current.rlim_max)) {
-        current.rlim_cur = current.rlim_max = rlim_t(limit);
+        current.rlim_max = rlim_t(limit);
+        current.rlim_cur = rlim_t(limit) / 2;
         setrlimit(RLIMIT_RTTIME, &current);
+        struct sigaction action = {};
+        action.sa_handler = demoteRealtimeThread;
+        action.sa_flags = SA_RESTART;
+        sigaction(SIGXCPU, &action, nullptr);
     }
     BusError error = {};
     void* reply = nullptr;
