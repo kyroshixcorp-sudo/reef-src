@@ -49,7 +49,9 @@ static void ReefListButtons(NSView *v, int depth) {
     for (NSView *s in v.subviews) ReefListButtons(s, depth + 1);
 }
 
-static void ReefOnMain(double seconds, void (^block)(void)) {
+static void ReefOnMain(double seconds, void (^inner)(void)) {
+    // flushed: apps may reopen stderr on a buffered log file (Tumult Hype: ~/Library/Logs/HypeLog.txt)
+    void (^block)(void) = ^{ inner(); fflush(stderr); };
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_global_queue(0, 0), ^{
         CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, block);
         CFRunLoopPerformBlock(CFRunLoopGetMain(), (__bridge CFStringRef)NSModalPanelRunLoopMode, block);
@@ -86,7 +88,9 @@ __attribute__((constructor)) static void ReefPressButtons(void) {
             if (done) return;
             done = YES;
             for (NSWindow *w in NSApp.windows) {
-                fprintf(stderr, "window '%s' %s visible=%d key=%d\n", w.title.UTF8String, NSStringFromRect(w.frame).UTF8String, w.visible, w.keyWindow);
+                fprintf(stderr, "window '%s' %s %s visible=%d key=%d opaque=%d level=%ld parent=%s children=%lu\n", w.title.UTF8String, object_getClassName(w),
+                        NSStringFromRect(w.frame).UTF8String, w.visible, w.keyWindow, w.opaque, (long)w.level,
+                        w.parentWindow ? object_getClassName(w.parentWindow) : "-", (unsigned long)w.childWindows.count);
                 ReefListButtons(w.contentView.superview ?: w.contentView, 1);
                 for (NSToolbarItem *item in w.toolbar.items)
                     fprintf(stderr, "  toolbar item '%s' label '%s' action=%s view=%s\n", item.itemIdentifier.UTF8String, item.label.UTF8String,
