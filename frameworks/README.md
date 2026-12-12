@@ -117,13 +117,23 @@ Creator Studio apps):
     the image upright). With that the preview and the Effects tiles are upright and mirrored like on a Mac (checked
     with a photo as camera source; an earlier Mac VM probe suggested the opposite, but the VM's Metal is paravirtual).
   - Effects (`CoreImagePixelFilters.m`, CPU): CIGaussianBlur, CIBloom, CIGloom, CIColorPosterize, CIVignette,
-    CIDotScreen, CISourceOver/CIMultiplyCompositing, CIOverlayBlendMode, CIBlendWithMask, CITwirl/CIBump/CIPinch/
-    CICircleSplashDistortion, CIKaleidoscope. Working on the autumn photo: Sepia, Black and White, Plastic Camera,
-    Comic Book, Color Pencil, Dent, Twirl, Squeeze, Mirror, Light Tunnel, Fish Eye, Stretch (Bulge weak). Not working:
-    Glow (white), Thermal Camera (red), X-Ray (black); CITemperatureAndTint and CIColorDodgeBlendMode are written but
-    off (they broke Black and White and Color Pencil); face effects find no face. After an effect is chosen the
-    Effects button does not open the grid again; a tile of the grid stays over the title bar after a page change
-    until a repaint. `REEF_CI_OFF=CIName,...` and `REEF_CI_LOG=1` help find which filter breaks an effect.
+    CIDotScreen, CISourceOver/CIMultiplyCompositing, CIOverlayBlendMode, CIColorDodgeBlendMode, CIBlendWithMask,
+    CITwirl/CIBump/CIPinch/CICircleSplashDistortion, CIKaleidoscope, CIAffineTile, CIMotionBlur, and in linear light
+    as on macOS (measured on the Mac VM) CIColorControls, CIColorInvert, CITemperatureAndTint (matrix known only for
+    the pair Thermal Camera passes). Effect chains read from Photo Booth's `PBEffect*::outputImage`. All colour and
+    distortion effects of pages 2 and 3 render (table and screenshots in `docs/screenshots/photobooth/fx-*.png`);
+    the face effects of page 1 find no face (Vision answers no faces) and show the plain picture. Color Pencil takes
+    a few seconds for its first full-size frame (motion blur of the pencil texture, then cached). Intermittent: after
+    choosing an effect the full-size preview sometimes stays black with the small tile picture in its corner (seen
+    with Twirl, Dent, X-Ray, Normal; not with Comic Book); choosing the effect again shows it. Cause not found.
+    Survey 2026-12-12 (autumn photo camera): works: Sepia, Black and White, Plastic Camera, Comic Book, Color Pencil,
+    Glow, Thermal Camera, X-Ray, Bulge (weak), Dent (weak), Twirl, Squeeze, Mirror, Light Tunnel, Fish Eye, Stretch,
+    Normal; no visible effect (no face): Space Alien, Nose Twirl, Chipmunk, Lovestruck, Dizzy, Blockhead, Bug Out, Frog.
+  - Effects grid: Photo Booth removes the grid and re-enables the Effects button only from the stop callback of an
+    `_InvokerAnimation` (a CABasicAnimation without a key path used as a timer). Reef's Core Animation never ran such
+    animations; `QuartzCore/Sources/QuartzCoreAnimationDelegate.m` calls their delegate after the duration. Now the
+    Effects button opens the grid again (effects switch live) and no grid tile stays over the title bar.
+    `REEF_CI_OFF=CIName,...` and `REEF_CI_LOG=1` help find which filter breaks an effect.
   - Demo: `tools/photobooth-demo.sh` (window frame preference 960x720 centred, Effects by title, Comic Book or
     `PB_EFFECT=bw|sepia|pencil|plastic`, Take Photo); `tools/virtual-camera.sh` shows `CAMERA_IMAGE` or colour bars.
   - Debug aids (AppKit wrapper): `REEF_DUMP_LAYER_TREE=secs`, `REEF_LOG_NOTIFICATION=name`,

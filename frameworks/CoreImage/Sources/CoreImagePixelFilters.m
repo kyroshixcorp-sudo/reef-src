@@ -213,6 +213,7 @@ static float ReefToSRGB(float v)
     if (CGRectIsEmpty(rect) || ReefIsHuge(rect)) return input;
     // Images much larger than a camera frame (a distortion's output before Photo Booth crops it) would take seconds
     // per frame on the CPU: those go to Reef's own filter as before.
+    if (getenv("REEF_CI_LOG")) fprintf(stderr, "[ci] %s rect %s\n", n.UTF8String, NSStringFromRect(NSRectFromCGRect(rect)).UTF8String);
     if (rect.size.width * rect.size.height > 4096.0 * 2304.0 && ReefOriginalFilterWithName) {
         CIFilter *native = ReefOriginalFilterWithName([CIFilter class], @selector(filterWithName:), n);
         for (NSString *key in _reefValues) [native setValue:_reefValues[key] forKey:key];
