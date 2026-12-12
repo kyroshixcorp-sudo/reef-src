@@ -60,3 +60,13 @@ printed once; out-of-range attribute ranges are skipped); test aids of the AppKi
 `REEF_SEND="secs:Window title:selector"` (action to the window's controller), `REEF_KEYS="secs:cmd+k;secs:a/400"` (keys,
 held for milliseconds). GarageBand still runs with `reef --stub-missing` (its Swift imports from SwiftUI, Charts, CoreML
 and a few overlays are not written yet).
+
+State on 2026-12-12 (HEAD package and wrappers): window, project chooser and the new project's Create New Track sheet
+work (with `REEF_IGNORE_UNRECOGNIZED=1`; the Open Recent menu setup, a few NSSegmentedCell asset methods and
+`+[NSView focusView]` are still answered with zero). `CoreMIDI` now keeps virtual endpoints with their properties
+(`CoreMIDI/EVIDENCE.md`; without them GarageBand showed "Error in CoreMidi: 1"). Open: pressing Create for a MIDI track
+mostly crashes in `__dynamic_cast` called from MADSP `CConvReverbShell::GetRealLength` (Space Designer setup): the mapper
+of controller 4 points into the stack, so it is memory that was never a mapper (cause not found yet); runs are not
+always the same (an early over-release in a dispatch worker's autorelease pool was seen once). Test state: reef uses the
+passwd home, not `$HOME`; remove `~/Music/GarageBand/Untitled*.band`, the savedState and `NSRecentDocumentURLs` between
+runs, or GarageBand reopens the last project.
