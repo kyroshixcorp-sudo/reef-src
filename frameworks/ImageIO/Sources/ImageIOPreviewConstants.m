@@ -1,0 +1,49 @@
+// SPDX-FileCopyrightText: 2026 Alexandru Balan
+// SPDX-License-Identifier: BSD-2-Clause
+// ImageIO string constants Preview (macOS 26) imports that Reef lacked; values read on the Mac VM (dlsym).
+#import <Foundation/Foundation.h>
+
+NSString *const kCGImageAuxiliaryDataInfoData = @"kCGImageAuxiliaryDataInfoData";
+NSString *const kCGImageAuxiliaryDataInfoDataDescription = @"kCGImageAuxiliaryDataInfoDataDescription";
+NSString *const kCGImageAuxiliaryDataInfoMetadata = @"kCGImageAuxiliaryDataInfoMetadata";
+NSString *const kCGImageCopyFileSetOrientation = @"kCGImageCopyFileSetOrientation";
+NSString *const kCGImageDestinationEncodeAlternateColorSpace = @"kCGImageDestinationEncodeAlternateColorSpace";
+NSString *const kCGImageDestinationEncodeBaseColorSpace = @"kCGImageDestinationEncodeBaseColorSpace";
+NSString *const kCGImageDestinationEncodeBasePixelFormatRequest = @"kCGImageDestinationEncodeBasePixelFormatRequest";
+NSString *const kCGImageDestinationEncodeGainMapPixelFormatRequest = @"kCGImageDestinationEncodeGainMapPixelFormatRequest";
+NSString *const kCGImageDestinationEncodeGainMapSubsampleFactor = @"kCGImageDestinationEncodeGainMapSubsampleFactor";
+NSString *const kCGImageDestinationEncodeGenerateGainMapWithBaseImage = @"kCGImageDestinationEncodeGenerateGainMapWithBaseImage";
+NSString *const kCGImageDestinationEncodeIsBaseImage = @"kCGImageDestinationEncodeIsBaseImage";
+NSString *const kCGImageDestinationEncodeRequestOptions = @"kCGImageDestinationEncodeRequestOptions";
+NSString *const kCGImageDestinationEncodeToISOGainmap = @"kCGImageDestinationEncodeToISOGainmap";
+NSString *const kCGImageDestinationICCProfile = @"kCGImageDestinationICCProfile";
+NSString *const kCGImageDestinationMergeMetadata = @"kCGImageDestinationMergeMetadata";
+NSString *const kCGImageDestinationMetadata = @"kCGImageDestinationMetadata";
+NSString *const kCGImageMetadataShouldExcludeGPS = @"kCGImageMetadataShouldExcludeGPS";
+NSString *const kCGImagePropertyAuxiliaryData = @"AuxiliaryData";
+NSString *const kCGImagePropertyAuxiliaryDataType = @"AuxiliaryDataType";
+NSString *const kCGImagePropertyBytesPerRow = @"BytesPerRow";
+NSString *const kCGImagePropertyColorModelLab = @"Lab";
+NSString *const kCGImagePropertyFileContentsDictionary = @"{FileContents}";
+NSString *const kCGImagePropertyGPSDictionary = @"{GPS}";
+NSString *const kCGImagePropertyHeight = @"Height";
+NSString *const kCGImagePropertyImages = @"Images";
+NSString *const kCGImagePropertyIsFloat = @"IsFloat";
+NSString *const kCGImagePropertyIsIndexed = @"IsIndexed";
+NSString *const kCGImagePropertyJFIFDensityUnit = @"DensityUnit";
+NSString *const kCGImagePropertyJFIFXDensity = @"XDensity";
+NSString *const kCGImagePropertyJFIFYDensity = @"YDensity";
+NSString *const kCGImagePropertyJPEGDictionary = @"{JPEG}";
+NSString *const kCGImagePropertyPNGXPixelsPerMeter = @"XPixelsPerMeter";
+NSString *const kCGImagePropertyPNGYPixelsPerMeter = @"YPixelsPerMeter";
+NSString *const kCGImagePropertyPixelFormat = @"PixelFormat";
+NSString *const kCGImagePropertyTGADictionary = @"{TGA}";
+NSString *const kCGImagePropertyTIFFResolutionUnit = @"ResolutionUnit";
+NSString *const kCGImagePropertyWidth = @"Width";
+NSString *const kCGImageSourceAddJPEGQualityInformation = @"kCGImageSourceAddJPEGQualityInformation";
+NSString *const kCGImageSourcePreferredThreadCount = @"kCGImageSourcePreferredThreadCount";
+NSString *const kCGImageSourceRawReconstructionDefaults = @"kCGImageSourceRawReconstructionDefaults";
+NSString *const kCGImageSourceShouldExtendRaw = @"kCGImageSourceShouldExtendRaw";
+NSString *const kCGImageSourceShouldPreferRGB32 = @"kCGImageSourceShouldPreferRGB32";
+NSString *const kCGImageSourceSkipMetadata = @"kCGImageSourceSkipMetadata";
+NSString *const kCGImageSourceUseHardwareAcceleration = @"kCGImageSourceUseHardwareAcceleration";
