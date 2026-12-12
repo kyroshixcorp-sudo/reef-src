@@ -697,3 +697,30 @@ __attribute__((constructor)) static void addDocumentControllerErrors(void) {
     add(c, "presentError:", (IMP)controllerPresentError, "c@:@");
     add(c, "presentError:modalForWindow:delegate:didPresentSelector:contextInfo:", (IMP)controllerPresentErrorSheet, "v@:@@@:^v");
 }
+
+// +[NSView focusView]: the view whose drawing is under way on this thread (AppKit locks focus on a view around its
+// drawRect:), nil outside drawing. Reef's AppKit lacks it, so it answered nil and GarageBand's (Logic's) arrange,
+// ruler and track header views drew nothing: their drawing code compares +focusView with the view, and when they
+// differ it falls back to -lockFocusIfCanDraw, which Reef answers NO, and skips the whole draw.
+// Reef draws a view in -_drawContentsInContext:local:beforeSubviews: (context, dirty rect, block run before the
+// subviews), so that method keeps the per-thread focus stack.
+static __thread __unsafe_unretained NSView *focusStack[64];
+static __thread int focusDepth;
+static IMP originalDrawContents;
+static void drawContents(NSView *self, SEL _cmd, CGContextRef context, CGRect rect, id beforeSubviews) {
+    int depth = focusDepth;
+    if (depth < 64) focusStack[depth] = self;
+    focusDepth = depth + 1;
+    ((void (*)(id, SEL, CGContextRef, CGRect, id))originalDrawContents)(self, _cmd, context, rect, beforeSubviews);
+    focusDepth = depth;
+}
+static NSView *viewFocusView(Class self, SEL _cmd) {
+    int depth = focusDepth;
+    return depth > 0 && depth <= 64 ? focusStack[depth - 1] : nil;
+}
+__attribute__((constructor)) static void addFocusView(void) {
+    Method m = class_getInstanceMethod([NSView class], sel_registerName("_drawContentsInContext:local:beforeSubviews:"));
+    if (!m || class_respondsToSelector(object_getClass([NSView class]), sel_registerName("focusView"))) return;
+    originalDrawContents = method_setImplementation(m, (IMP)drawContents);
+    class_addMethod(object_getClass([NSView class]), sel_registerName("focusView"), (IMP)viewFocusView, "@@:");
+}
