@@ -98,9 +98,11 @@ Creator Studio apps):
   - CoreImage for the effects: Vision face tracking classes (no faces found), CIConstantColorGenerator, a real
     CICrop, CIColor class colours, `imageWithContentsOfURL:`, the variadic `-[CIFilter apply:]`, and Photo Booth's
     kernel-language kernels (fishEye, funHouse, CIMirrorEdge) run natively (`CoreImageKernels.m`).
-  - Still wrong: the preview is upside down (the saved photo is upright). Measured on the Mac VM: Core Image writes the
-    bottom of the image to texture row 0 and a CAMetalLayer shows row 0 at the top, so the same chain should be upside
-    down on macOS too; what makes Photo Booth upright there is not found. Effects: Glow, Comic Book, Thermal, X-Ray
+  - Preview orientation: upside down on Reef. Photo Booth's EffectLayer is a CAMetalLayer with framebufferOnly NO
+    (setFramebufferOnly: 0 after setPixelFormat: 80) and Photo Booth scales frames by (-s, s) only. The same calls on
+    macOS 26 in the Mac VM (probe: CIContext render:toMTLTexture: into a framebufferOnly-NO drawable, presented in a
+    window) show the image upside down too, so Reef matches the VM; real Apple hardware is not verified. The saved
+    photo (createCGImage path) is upright. Effects: Glow, Comic Book, Thermal, X-Ray
     render white or dark (CIBloom, CIColorMap, CIColorPosterize, ... are not in Reef's Core Image, which passes unknown
     filters through), CITemperatureAndTint is passed through; face effects find no face (no detector); the effect
     labels sit off their tiles; View > Next Page of Effects does nothing (the page arrow works).
