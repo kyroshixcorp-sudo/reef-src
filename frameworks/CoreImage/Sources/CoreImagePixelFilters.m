@@ -41,6 +41,16 @@ typedef struct {
 
 static const CGFloat kReefHuge = 16384;
 
+// Rows of a bitmap in parallel on the utility queue (Core Image on macOS runs its kernels on the GPU; the CPU
+// stand-ins here use the cores, so a camera frame is not limited to one).
+static void ReefForRows(size_t rows, void (^body)(size_t row))
+{
+    size_t chunk = 16, n = (rows + chunk - 1) / chunk;
+    dispatch_apply(n, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^(size_t k) {
+        for (size_t r = k * chunk; r < rows && r < (k + 1) * chunk; r++) body(r);
+    });
+}
+
 static BOOL ReefIsHuge(CGRect r) { return CGRectIsInfinite(r) || r.size.width > kReefHuge || r.size.height > kReefHuge; }
 
 static ReefBitmap ReefRender(CIImage *image, CGRect rect)
@@ -233,35 +243,43 @@ static float ReefToSRGB(float v)
     if (carried.length == count * 4 * sizeof(float)) memcpy(lin, carried.bytes, carried.length);
     else {
         ReefBitmap src = ReefRender(input, rect);
-        for (size_t i = 0; i < count; i++) {
-            float a = src.p[i * 4 + 3];
-            for (int c = 0; c < 3; c++) lin[i * 4 + c] = a > 0 ? ReefToLinear(src.p[i * 4 + c] / a) : 0;
-            lin[i * 4 + 3] = a;
-        }
+        float *sp = src.p;
+        ReefForRows(src.h, ^(size_t row) {
+            for (size_t i = row * src.w; i < (row + 1) * src.w; i++) {
+                float a = sp[i * 4 + 3];
+                for (int c = 0; c < 3; c++) lin[i * 4 + c] = a > 0 ? ReefToLinear(sp[i * 4 + c] / a) : 0;
+                lin[i * 4 + 3] = a;
+            }
+        });
         free(src.p);
     }
     double sat = [self number:@"inputSaturation" default:1], bright = [self number:@"inputBrightness" default:0];
     double contrast = [self number:@"inputContrast" default:1];
     ReefBitmap out = { (size_t)rect.size.width, (size_t)rect.size.height, rect, malloc(count * 4 * sizeof(float)) };
-    for (size_t i = 0; i < count; i++) {
+    int kind = [n isEqualToString:@"CIColorControls"] ? 1 : [n isEqualToString:@"CIColorInvert"] ? 2 : 0;
+    float *outp = out.p;
+    const double *mp = m;
+    ReefForRows(out.h, ^(size_t row) {
+    for (size_t i = row * out.w; i < (row + 1) * out.w; i++) {
         float *q = lin + i * 4;
         double r = q[0], g = q[1], b = q[2];
-        if ([n isEqualToString:@"CIColorControls"]) {
+        if (kind == 1) {
             double l = 0.2125 * r + 0.7154 * g + 0.0721 * b;
             r = (l + (r - l) * sat - 0.5) * contrast + 0.5 + bright;
             g = (l + (g - l) * sat - 0.5) * contrast + 0.5 + bright;
             b = (l + (b - l) * sat - 0.5) * contrast + 0.5 + bright;
-        } else if ([n isEqualToString:@"CIColorInvert"]) {
+        } else if (kind == 2) {
             r = 1 - r, g = 1 - g, b = 1 - b;
         } else {
-            double x = m[0] * r + m[1] * g + m[2] * b, y = m[3] * r + m[4] * g + m[5] * b, z = m[6] * r + m[7] * g + m[8] * b;
+            double x = mp[0] * r + mp[1] * g + mp[2] * b, y = mp[3] * r + mp[4] * g + mp[5] * b, z = mp[6] * r + mp[7] * g + mp[8] * b;
             r = x, g = y, b = z;
         }
         q[0] = (float)r, q[1] = (float)g, q[2] = (float)b;
         float a = q[3];
-        for (int c = 0; c < 3; c++) out.p[i * 4 + c] = ReefToSRGB(q[c]) * a;
-        out.p[i * 4 + 3] = a;
+        for (int c = 0; c < 3; c++) outp[i * 4 + c] = ReefToSRGB(q[c]) * a;
+        outp[i * 4 + 3] = a;
     }
+    });
     CIImage *image = ReefImageFromBitmap(out);
     objc_setAssociatedObject(image, kReefLinearKey, [NSData dataWithBytesNoCopy:lin length:count * 4 * sizeof(float)],
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -415,22 +433,26 @@ static void ReefMotionBlurPixels(const float *src, float *out, size_t w, size_t 
     if (blend) {
         ReefBitmap bg = ReefRender(background, rect);
         ReefBitmap mask = { 0 };
-        if ([n isEqualToString:@"CIBlendWithMask"]) mask = ReefRender(_reefValues[@"inputMaskImage"], rect);
-        for (size_t i = 0; i < count; i++) {
+        // The filter is looked up once, not per pixel (a string comparison per pixel cost more than the blend).
+        int kind = [n isEqualToString:@"CISourceOverCompositing"] ? 1 : [n isEqualToString:@"CIMultiplyCompositing"] ? 2
+                 : [n isEqualToString:@"CIBlendWithMask"] ? 3 : [n isEqualToString:@"CIOverlayBlendMode"] ? 4 : 0;
+        if (kind == 3) mask = ReefRender(_reefValues[@"inputMaskImage"], rect);
+        ReefForRows(src.h, ^(size_t row) {
+        for (size_t i = row * src.w; i < (row + 1) * src.w; i++) {
             float *s = p + i * 4, *d = bg.p + i * 4, sa = s[3], da = d[3];
             float o[4];
-            if ([n isEqualToString:@"CISourceOverCompositing"]) {
+            if (kind == 1) {
                 for (int c = 0; c < 4; c++) o[c] = s[c] + d[c] * (1 - sa);
-            } else if ([n isEqualToString:@"CIMultiplyCompositing"]) {
+            } else if (kind == 2) {
                 for (int c = 0; c < 3; c++) o[c] = s[c] * d[c] + s[c] * (1 - da) + d[c] * (1 - sa);
                 o[3] = sa + da - sa * da;
-            } else if ([n isEqualToString:@"CIBlendWithMask"]) {
+            } else if (kind == 3) {
                 float *m = mask.p + i * 4;
                 float k = 0.2125f * m[0] + 0.7154f * m[1] + 0.0721f * m[2];
                 for (int c = 0; c < 4; c++) o[c] = s[c] * k + d[c] * (1 - k);
             } else {
                 // Separable blend modes (PDF / W3C formulas) on unpremultiplied colours.
-                BOOL overlay = [n isEqualToString:@"CIOverlayBlendMode"];
+                BOOL overlay = kind == 4;
                 for (int c = 0; c < 3; c++) {
                     float cs = sa > 0 ? s[c] / sa : 0, cb = da > 0 ? d[c] / da : 0, r;
                     if (overlay) r = cb <= 0.5f ? 2 * cs * cb : 1 - 2 * (1 - cs) * (1 - cb);
@@ -441,6 +463,7 @@ static void ReefMotionBlurPixels(const float *src, float *out, size_t w, size_t 
             }
             memcpy(s, o, sizeof o);
         }
+        });
         free(bg.p);
         free(mask.p);
         return ReefImageFromBitmap(src);
@@ -449,10 +472,11 @@ static void ReefMotionBlurPixels(const float *src, float *out, size_t w, size_t 
     if ([n isEqualToString:@"CIGaussianBlur"] || [n isEqualToString:@"CIBloom"] || [n isEqualToString:@"CIGloom"]) {
         float *blur = ReefBlurred(&src, [self number:@"inputRadius" default:10]);
         double intensity = [self number:@"inputIntensity" default:[n isEqualToString:@"CIGaussianBlur"] ? 1 : 0.5];
+        BOOL gaussian = [n isEqualToString:@"CIGaussianBlur"], bloom = [n isEqualToString:@"CIBloom"];
         for (size_t i = 0; i < count * 4; i++) {
-            if ([n isEqualToString:@"CIGaussianBlur"]) p[i] = blur[i];
+            if (gaussian) p[i] = blur[i];
             else if ((i & 3) == 3) continue;
-            else if ([n isEqualToString:@"CIBloom"]) p[i] = p[i] + (float)intensity * blur[i] * (1 - p[i]) * 2;
+            else if (bloom) p[i] = p[i] + (float)intensity * blur[i] * (1 - p[i]) * 2;
             else p[i] = p[i] * (1 - (float)intensity) + (float)intensity * p[i] * blur[i] * 1.2f;
         }
         free(blur);
@@ -483,7 +507,7 @@ static void ReefMotionBlurPixels(const float *src, float *out, size_t w, size_t 
         double angle = [self number:@"inputAngle" default:0], width = fmax([self number:@"inputWidth" default:6], 1);
         double sharp = [self number:@"inputSharpness" default:0.7];
         double ca = cos(angle), sa = sin(angle);
-        for (size_t y = 0; y < src.h; y++)
+        ReefForRows(src.h, ^(size_t y) {
             for (size_t x = 0; x < src.w; x++) {
                 float *q = p + (y * src.w + x) * 4;
                 double ix = rect.origin.x + x + 0.5 - center.X, iy = rect.origin.y + rect.size.height - y - 0.5 - center.Y;
@@ -495,6 +519,7 @@ static void ReefMotionBlurPixels(const float *src, float *out, size_t w, size_t 
                     q[c] = (float)fmin(fmax(t, 0), 1) * q[3];
                 }
             }
+        });
         return ReefImageFromBitmap(src);
     }
 
@@ -505,41 +530,47 @@ static void ReefMotionBlurPixels(const float *src, float *out, size_t w, size_t 
     double angle = [self number:@"inputAngle" default:[n isEqualToString:@"CITwirlDistortion"] ? M_PI : 0];
     double kcount = [self number:@"inputCount" default:6];
     ReefBitmap out = { src.w, src.h, rect, malloc(count * 4 * sizeof(float)) };
-    for (size_t y = 0; y < src.h; y++)
-        for (size_t x = 0; x < src.w; x++) {
+    int kind = [n isEqualToString:@"CITwirlDistortion"] ? 1 : [n isEqualToString:@"CIBumpDistortion"] ? 2
+             : [n isEqualToString:@"CIPinchDistortion"] ? 3 : [n isEqualToString:@"CICircleSplashDistortion"] ? 4
+             : [n isEqualToString:@"CIKaleidoscope"] ? 5 : 0;
+    double cX = center.X, cY = center.Y;
+    ReefBitmap *srcp = &src;
+    ReefForRows(src.h, ^(size_t y) {
+        for (size_t x = 0; x < srcp->w; x++) {
             double px = rect.origin.x + x + 0.5, py = rect.origin.y + rect.size.height - y - 0.5;
-            double dx = px - center.X, dy = py - center.Y, d = hypot(dx, dy);
+            double dx = px - cX, dy = py - cY, d = hypot(dx, dy);
             double sx = px, sy = py;
-            if ([n isEqualToString:@"CITwirlDistortion"]) {
+            if (kind == 1) {
                 if (d < radius) {
                     double t = 1 - d / radius, a = angle * t * t;
-                    sx = center.X + dx * cos(a) - dy * sin(a);
-                    sy = center.Y + dx * sin(a) + dy * cos(a);
+                    sx = cX + dx * cos(a) - dy * sin(a);
+                    sy = cY + dx * sin(a) + dy * cos(a);
                 }
-            } else if ([n isEqualToString:@"CIBumpDistortion"] || [n isEqualToString:@"CIPinchDistortion"]) {
+            } else if (kind == 2 || kind == 3) {
                 if (d < radius && d > 0) {
                     double t = d / radius;
-                    double f = [n isEqualToString:@"CIBumpDistortion"] ? 1 - scale * (1 - t * t) * (1 - t * t)
+                    double f = kind == 2 ? 1 - scale * (1 - t * t) * (1 - t * t)
                                                                        : pow(sin(M_PI_2 * t), scale);
-                    sx = center.X + dx * f;
-                    sy = center.Y + dy * f;
+                    sx = cX + dx * f;
+                    sy = cY + dy * f;
                 }
-            } else if ([n isEqualToString:@"CICircleSplashDistortion"]) {
+            } else if (kind == 4) {
                 if (d > radius) {
-                    sx = center.X + dx / d * radius;
-                    sy = center.Y + dy / d * radius;
+                    sx = cX + dx / d * radius;
+                    sy = cY + dy / d * radius;
                 }
-            } else if ([n isEqualToString:@"CIKaleidoscope"]) {
+            } else if (kind == 5) {
                 double seg = M_PI / fmax(kcount, 1), a = atan2(dy, dx) - angle;
                 a = fmod(a, 2 * seg);
                 if (a < 0) a += 2 * seg;
                 if (a > seg) a = 2 * seg - a;
                 a += angle;
-                sx = center.X + d * cos(a);
-                sy = center.Y + d * sin(a);
+                sx = cX + d * cos(a);
+                sy = cY + d * sin(a);
             }
-            ReefSample(&src, sx, sy, out.p + (y * src.w + x) * 4);
+            ReefSample(srcp, sx, sy, out.p + (y * srcp->w + x) * 4);
         }
+    });
     free(src.p);
     return ReefImageFromBitmap(out);
 }
