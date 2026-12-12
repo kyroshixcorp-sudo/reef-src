@@ -1,7 +1,7 @@
 # Reef Launcher
 
 A small GTK 4 window: drop a Mac `.app` on it (or click it to choose one) and it runs through `reef --stub-missing`.
-It shows the app's icon, name and version, the last output line, a Stop button, a compatibility switch
+It shows the app icon, name and version, an orbit while it starts with the elapsed time, the last output line, a Stop button, a switch for unknown Mac calls
 (`REEF_IGNORE_UNRECOGNIZED=1`) and the recently used apps.
 
     python3 tools/launcher/reef-launcher.py [APP.app ...]
