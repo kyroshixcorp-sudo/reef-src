@@ -42,7 +42,19 @@ static NSButton *ReefFindButton(NSView *v, NSString *title) {
     return nil;
 }
 
+// Test aid: REEF_COLORWELL="seconds:N:#rrggbb;..." gives the Nth visible colour well (counted in the key window,
+// then in the other windows, depth first) that colour as a user would: its value binding is updated and its action sent.
+static void ReefCollectWells(NSView *v, NSMutableArray *wells) {
+    if (v.hidden) return;
+    if ([v isKindOfClass:[NSColorWell class]]) [wells addObject:v];
+    for (NSView *s in v.subviews) ReefCollectWells(s, wells);
+}
+
+__attribute__((constructor)) static void ReefColorWells(void);
+
 static void ReefListButtons(NSView *v, int depth) {
+    if ([v isKindOfClass:[NSColorWell class]])
+        fprintf(stderr, "  colorwell %s%s\n", NSStringFromRect([v convertRect:v.bounds toView:nil]).UTF8String, v.hidden ? " hidden" : "");
     if ([v isKindOfClass:[NSButton class]])
         fprintf(stderr, "  button '%s' %s%s target=%s action=%s\n", ((NSButton *)v).title.UTF8String, NSStringFromRect([v convertRect:v.bounds toView:nil]).UTF8String,
                 v.hidden ? " hidden" : "", object_getClassName(((NSButton *)v).target), sel_getName(((NSButton *)v).action));
@@ -107,6 +119,40 @@ __attribute__((constructor)) static void ReefPressButtons(void) {
         if (colon.location == NSNotFound) continue;
         t = [[item substringToIndex:colon.location] doubleValue];
         ReefPressLater([item substringFromIndex:colon.location + 1], t, 60);
+    }
+}
+
+static NSColor *ReefColorFromHex(NSString *hex) {
+    unsigned value = 0;
+    [[NSScanner scannerWithString:[hex stringByReplacingOccurrencesOfString:@"#" withString:@""]] scanHexInt:&value];
+    return [NSColor colorWithSRGBRed:((value >> 16) & 255) / 255.0 green:((value >> 8) & 255) / 255.0 blue:(value & 255) / 255.0 alpha:1];
+}
+
+__attribute__((constructor)) static void ReefColorWells(void) {
+    const char *spec = getenv("REEF_COLORWELL");
+    if (!spec) return;
+    for (NSString *item in [[NSString stringWithUTF8String:spec] componentsSeparatedByString:@";"]) {
+        NSArray *parts = [item componentsSeparatedByString:@":"];
+        if (parts.count != 3) continue;
+        NSUInteger index = [parts[1] integerValue];
+        NSColor *color = ReefColorFromHex(parts[2]);
+        __block BOOL done = NO;
+        ReefOnMain([parts[0] doubleValue], ^{
+            if (done) return;
+            done = YES;
+            NSMutableArray *wells = [NSMutableArray array];
+            NSMutableArray *windows = [NSApp.windows mutableCopy];
+            if (NSApp.keyWindow) { [windows removeObject:NSApp.keyWindow]; [windows insertObject:NSApp.keyWindow atIndex:0]; }
+            for (NSWindow *w in windows)
+                if (w.visible) ReefCollectWells(w.contentView.superview ?: w.contentView, wells);
+            if (index >= wells.count) { fprintf(stderr, "colorwell: no well %lu (%lu)\n", (unsigned long)index, (unsigned long)wells.count); return; }
+            NSColorWell *well = wells[index];
+            well.color = color;
+            NSDictionary *binding = [well infoForBinding:NSValueBinding];
+            if (binding) [binding[NSObservedObjectKey] setValue:color forKeyPath:binding[NSObservedKeyPathKey]];
+            if (well.action) [NSApp sendAction:well.action to:well.target from:well];
+            fprintf(stderr, "colorwell: %lu = %s (binding %s)\n", (unsigned long)index, [parts[2] UTF8String], binding ? "yes" : "no");
+        });
     }
 }
 

@@ -15,3 +15,5 @@
 - `hype/13-shapes-inserted.png`: Insert > Ellipse and Insert > Rectangle: elements, handles, timeline rows
 - `hype/14-animation-recorded.png`: Record Animation, playhead to 2 s, ellipse moved with arrow keys: keyframes and motion path
 - `hype/15-preview-in-firefox-headless.png`: Preview in Browser: the page served by Hype's preview server, rendered by Firefox (headless)
+- `hype/16-element-inspector-fill-color.png`: Element inspector, fill colour set through the colour well (REEF_COLORWELL)
+- `hype/17-exported-animation-firefox.png`: the animation of tools/hype-demo.py, exported as HTML5, playing in Firefox

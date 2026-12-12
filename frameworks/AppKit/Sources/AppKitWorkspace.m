@@ -5,7 +5,7 @@
 // opens the URLs with that application and answers the running application, or nil and the error. Reef has the
 // replacement with a completion handler; the old call waits for it (Tumult Hype: Preview in Browser).
 // Test aids: REEF_OPEN_URL_LOG=file appends the URLs that would be opened (and the application) to the file instead of
-// opening them; REEF_SAVE_PANEL=path answers save and open panels with that path, without showing them.
+// opening them; REEF_SAVE_PANEL="path|path..." answers save and open panels with those paths in turn, without showing them.
 
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
@@ -58,11 +58,19 @@ static BOOL workspaceOpenURLLogged(NSWorkspace *self, SEL _cmd, NSURL *url) {
 }
 
 static const char *savePath;
-static NSModalResponse panelRunModal(NSSavePanel *self, SEL _cmd) { return NSModalResponseOK; }
+static NSArray<NSString *> *savePaths;
+static NSUInteger savePanels;   // panels answered so far: the last one answered uses savePaths[savePanels - 1]
+static NSModalResponse panelRunModal(NSSavePanel *self, SEL _cmd) { savePanels++; return NSModalResponseOK; }
 static void panelBeginSheet(NSSavePanel *self, SEL _cmd, NSWindow *window, void (^handler)(NSModalResponse)) {
+    savePanels++;
     if (handler) dispatch_async(dispatch_get_main_queue(), ^{ handler(NSModalResponseOK); });
 }
-static NSURL *panelURL(NSSavePanel *self, SEL _cmd) { return [NSURL fileURLWithPath:[NSString stringWithUTF8String:savePath]]; }
+static NSURL *panelURL(NSSavePanel *self, SEL _cmd) {
+    if (!savePaths) savePaths = [[NSString stringWithUTF8String:savePath] componentsSeparatedByString:@"|"];
+    NSUInteger i = savePanels ? MIN(savePanels - 1, savePaths.count - 1) : 0;
+    fprintf(stderr, "panel: %s\n", savePaths[i].UTF8String);
+    return [NSURL fileURLWithPath:savePaths[i]];
+}
 static NSArray *panelURLs(NSSavePanel *self, SEL _cmd) { return @[panelURL(self, _cmd)]; }
 
 __attribute__((constructor)) static void ReefWorkspace(void) {
