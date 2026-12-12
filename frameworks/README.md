@@ -132,6 +132,25 @@ Creator Studio apps):
   `llvm-objdump --macho --dyld-info` binds with the root's exports.
 - `mac-build.sh` applies `SLOT_ALIASES` to C-only wrappers too (re-export of a Reef symbol under Apple's name).
 
+### Apps for artists (branch `artapps`)
+Run with `tools/artapps-demo.sh ams|midi|dcm|colorsync|stickies|preview FILE` (`--stub-missing=zero`,
+`REEF_IGNORE_UNRECOGNIZED=1`; screenshots in `docs/screenshots/artapps/`):
+- Audio MIDI Setup: Audio Devices window lists the ALSA devices through Reef's CoreAudio (format, channels, master
+  stream). Needed libc++abi's typed `operator new/delete(..., std::__type_descriptor_t)` and `malloc_type_*` in the
+  libSystem wrapper (`libSystemTypedAlloc.c`; the weak-definition lookup finds them in any image) and the
+  AudioVideoBridging / AVRouting classes (`AVBCentralManager` is the superclass of the app's VAVBManager). MIDI Studio
+  (Window > Show MIDI Studio) opens with its toolbar only: the private CoreMIDI `MIDIConfig*`,
+  `MIDIGetNumberOfExternalDevices`, `MIDISetupAddExternalDevice`... are missing.
+- Digital Color Meter: window opens; the sample is black (`CGSCurrentInputPointerPosition` and screen capture missing).
+- ColorSync Utility: window opens; toolbar shows "CFBundleName" (its utility plug-ins are not loaded), empty body.
+- Stickies: note window with its text.
+- Preview: QuickLook keys, AnnotationKit (new, classes only), ImageKit `IKImageView2` (draws the image fitted),
+  ImageIO / PDFKit / CoreImage / QuartzCore constants, AppIntents `FileEntityIdentifier`; it then stops on an
+  assertion: the view of its PVSegmentedToolbarItem is not the PVMultiActionSegmentedControl it set.
+- Font Book: aborts on a missing SwiftUI opaque type (`Scene.onChange(of:initial:_:)`). Grapher: `gluPerspective`.
+- Install the wrappers into the Reef root after `build.sh`: ImageKit also at
+  `System/Library/Frameworks/ImageKit.framework` (Quartz.reef-orig re-exports that path, not the one under Quartz).
+
 ### Keynote, Pages, Numbers Creator Studio (branch `keynote`)
 Keynote now gets past What's New to "Choose a Theme"; Pages and Numbers reach "Choose a Template" (screenshots in
 `docs/screenshots/keynote/`). Create makes the document, then reading the theme fails: Keynote shows "“Untitled”
