@@ -197,6 +197,7 @@ static void ReefSample(const ReefBitmap *b, double x, double y, float *out)
 // that gets exactly that image (Thermal: CITemperatureAndTint then CIColorControls) continues from them, as Core
 // Image's float pipeline does.
 static const void *kReefLinearKey = &kReefLinearKey;
+static CIFilter *(*ReefOriginalFilterWithName)(id, SEL, NSString *);
 static const void *kReefTiledKey = &kReefTiledKey;
 static const void *kReefMotionKey = &kReefMotionKey;
 static float ReefToLinear(float v) { return v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f); }
@@ -210,6 +211,13 @@ static float ReefToSRGB(float v)
     NSString *n = _reefName;
     CGRect rect = CGRectIntegral(input.extent);
     if (CGRectIsEmpty(rect) || ReefIsHuge(rect)) return input;
+    // Images much larger than a camera frame (a distortion's output before Photo Booth crops it) would take seconds
+    // per frame on the CPU: those go to Reef's own filter as before.
+    if (rect.size.width * rect.size.height > 4096.0 * 2304.0 && ReefOriginalFilterWithName) {
+        CIFilter *native = ReefOriginalFilterWithName([CIFilter class], @selector(filterWithName:), n);
+        for (NSString *key in _reefValues) [native setValue:_reefValues[key] forKey:key];
+        return native.outputImage ?: input;
+    }
     double m[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
     if ([n isEqualToString:@"CITemperatureAndTint"]) {
         CIVector *from = [self vector:@"inputNeutral" default:[CIVector vectorWithX:6500 Y:0]];
@@ -508,6 +516,7 @@ __attribute__((constructor)) static void ReefPixelFiltersInstall(void)
         SEL sel = @selector(filterWithName:);
         Method m = class_getInstanceMethod(meta, sel);
         CIFilter *(*original)(id, SEL, NSString *) = (void *)method_getImplementation(m);
+        ReefOriginalFilterWithName = original;
         method_setImplementation(m, imp_implementationWithBlock(^CIFilter *(id cls, NSString *name) {
             if (ReefPixelFilterEnabled(name)) {
                 ReefPixelFilter *f = [ReefPixelFilter new];
