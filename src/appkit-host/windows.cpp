@@ -62,6 +62,11 @@ reef_ui_window* hostWindowCreate(void* context, double width, double height, int
             placement.anchorRect = {x, y, 1, 1};
             placement.anchor = ui::PopupAnchor::TopLeft;
             placement.gravity = ui::PopupAnchor::BottomRight;
+            // A popup without a grab is a window AppKit placed itself (a child window of its parent): it stays at that
+            // place, as on macOS. Left to flip and slide, KWin hangs a child window that it finds constrained above its
+            // anchor instead of below it (Tumult Hype's scene overlay went up over the title bar); sway does not.
+            if (flags & 4)
+                placement.flipX = placement.flipY = placement.slide = false;
             window->owned = std::make_unique<ui::Window>(parent->window, placement, !(flags & 4));
         } else {
             window->owned = std::make_unique<ui::Window>();
