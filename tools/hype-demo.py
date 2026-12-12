@@ -9,6 +9,7 @@ usage: hype-demo.py [--prefix DIR] [--app Hype4.app] [--out DIR] [--headless XDG
 --prefix   Reef root with the frameworks of this repository installed (bin/reef inside); default ~/.local/share/reef-hype/prefix
 --headless run on a compositor of that runtime folder (wayland-1), for example a headless sway; default: the current display
 --open     open the exported page in Firefox afterwards (own profile, so it never joins a running Firefox)
+--keep     leave Hype open after the export (otherwise it is asked to quit)
 The trial must be active (Hype > Start Free Trial) and the Welcome panel is closed by the script.
 """
 import argparse
@@ -23,6 +24,7 @@ parser.add_argument("--out", default=os.path.expanduser("~/hype-demo"))
 parser.add_argument("--headless")
 parser.add_argument("--speed", type=float, default=1.0, help="multiplies every delay (slower machines: 1.5)")
 parser.add_argument("--open", action="store_true")
+parser.add_argument("--keep", action="store_true", help="leave Hype running after the export")
 args = parser.parse_args()
 
 menus, keys, presses, wells, focus = [], [], [], [], []
@@ -101,10 +103,21 @@ if args.headless:
     env.update({"XDG_RUNTIME_DIR": args.headless, "WAYLAND_DISPLAY": "wayland-1"})
 reef = os.path.join(args.prefix, "bin", "reef")
 print(f"hype-demo: building the animation, about {int(end)} s", file=sys.stderr)
-try:
-    subprocess.run(["timeout", "-k", "5", "-s", "INT", str(int(end) + 5), reef, "--stub-missing", args.app], env=env)
-except KeyboardInterrupt:
-    pass
+import signal
+import time
+if os.path.exists(export):
+    os.remove(export)
+app = subprocess.Popen([reef, "--stub-missing", args.app], env=env)
+deadline = time.time() + end + 10
+while time.time() < deadline and app.poll() is None and not os.path.exists(export):
+    time.sleep(1)
+time.sleep(5)   # the export's resources are written after the page
+if not args.keep and app.poll() is None:
+    app.send_signal(signal.SIGINT)
+    try:
+        app.wait(10)
+    except subprocess.TimeoutExpired:
+        app.kill()
 ok = os.path.exists(export)
 print(f"hype-demo: export {export} {'written' if ok else 'MISSING'}", file=sys.stderr)
 if ok and args.open:
