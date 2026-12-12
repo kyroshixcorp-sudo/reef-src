@@ -10,3 +10,5 @@
 - `hype/fail-08-scene-webview-garbled.png`: document window, scene editor garbled
 - `hype/09-scene-garble-fixed-render-device.png`: web process without a GPU device: no garble
 - `hype/fail-10-scene-black-overlaps-timeline.png`: floating window; the scene draws black and over the timeline
+- `hype/fail-11-overlay-popup-placed-scene-black.png`: overlay child window placed over the scene; scene still black
+- `hype/12-scene-editor-dom-bridge.png`: scene editor with the DOM bridge: grey surroundings, white 600x400 scene, rulers
