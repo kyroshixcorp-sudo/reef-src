@@ -6,7 +6,10 @@
 // clears the CAMetalLayer drawable's texture and -render:toMTLTexture:commandBuffer:bounds:colorSpace: into it.
 // Reef's CIContext renders on the CPU, so the image is rendered to memory and a blit encoded on the command buffer
 // copies it into the texture, after the work already encoded there (as Core Image's own encoded work would run).
-// As on macOS, texture row 0 is the bottom row of the rendered bounds (Core Image's origin is at the bottom left).
+// Texture row 0 is the top row of the rendered bounds: Metal's texture origin is at the top left and Core Image
+// renders into it upright (Apple's MTKView samples render straight into drawable.texture and show the image upright;
+// Photo Booth's preview on Apple hardware is upright with only its (-s, s) mirror). An earlier Mac VM probe saw the
+// opposite, but the VM's Metal is paravirtual.
 
 #import <CoreImage/CoreImage.h>
 #import <Metal/Metal.h>
@@ -49,7 +52,7 @@ static char kReefMetalDevice;
     uint8_t *top = malloc(rowBytes * height);
     if (!top) return;
     CGRect rendered = CGRectMake(bounds.origin.x, bounds.origin.y, width, height);
-    // Row 0 of the bitmap is the top of `rendered`; the texture wants the bottom row first.
+    // Row 0 of the bitmap is the top of `rendered`, as the texture wants it.
     [self render:image toBitmap:top rowBytes:rowBytes bounds:rendered format:format colorSpace:colorSpace];
     id<MTLDevice> device = commandBuffer.device ?: texture.device;
     id<MTLBuffer> buffer = [device newBufferWithLength:rowBytes * height options:MTLResourceStorageModeShared];
@@ -58,7 +61,7 @@ static char kReefMetalDevice;
         free(top);
         return;
     }
-    for (NSUInteger y = 0; y < height; y++) memcpy(bottom + y * rowBytes, top + (height - 1 - y) * rowBytes, rowBytes);
+    memcpy(bottom, top, rowBytes * height);
     free(top);
     if (commandBuffer) {
         id<MTLBlitCommandEncoder> blit = [commandBuffer blitCommandEncoder];
