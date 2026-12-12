@@ -5,6 +5,10 @@
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
 #import <ctype.h>
+#import <pthread.h>
+#import <sys/stat.h>
+#import <fcntl.h>
+#import <unistd.h>
 
 void NSAccessibilityUnregisterUniqueIdForUIElement(id element) {}
 
@@ -76,12 +80,12 @@ static void ReefOnMain(double seconds, void (^inner)(void)) {
 }
 
 static void ReefPressLater(NSString *title, double seconds, int tries) {
+    // the block is queued in two run loop modes: it runs once per try (a set of "title#seconds" keys stopped every
+    // retry after the first, so a button that came later than one second was never pressed)
+    __block BOOL done = NO;
     ReefOnMain(seconds, ^{
-        static NSMutableSet *done;
-        if (!done) done = [NSMutableSet set];
-        NSString *key = [NSString stringWithFormat:@"%@#%g", title, seconds];
-        if ([done containsObject:key]) return;
-        [done addObject:key];
+        if (done) return;
+        done = YES;
         for (NSWindow *w in NSApp.windows) {
             NSButton *b = w.visible ? ReefFindButton(w.contentView.superview ?: w.contentView, title) : nil;
             if (b) {
@@ -432,6 +436,76 @@ __attribute__((constructor)) static void ReefTypeKeys(void) {
             ReefPostKeyEvent(spec);
         });
     }
+}
+
+// Test aid: REEF_KEYS_FIFO=path reads commands from that named pipe (made if missing) while the app runs, so a script
+// can act when it sees the app is ready instead of at fixed times. One command per line:
+//   press:Title      press the button as REEF_PRESS does (looked for once a second for 60 seconds)
+//   keys:SPEC        REEF_KEYS's "seconds:key;..." with the seconds counted from the moment the line is read
+//   KEY              type the key now (REEF_KEYS's key syntax)
+// Every command is acknowledged on stderr with "fifo: LINE" when it is read.
+static void ReefFifoCommand(NSString *line) {
+    fprintf(stderr, "fifo: %s\n", line.UTF8String);
+    if ([line hasPrefix:@"press:"]) { ReefPressLater([line substringFromIndex:6], 0, 60); return; }
+    if ([line hasPrefix:@"keys:"]) {
+        for (NSString *item in [[line substringFromIndex:5] componentsSeparatedByString:@";"]) {
+            NSRange colon = [item rangeOfString:@":"];
+            if (colon.location == NSNotFound) continue;
+            NSString *spec = [item substringFromIndex:colon.location + 1];
+            __block BOOL done = NO;
+            ReefOnMain([[item substringToIndex:colon.location] doubleValue], ^{
+                if (done) return;
+                done = YES;
+                ReefPostKeyEvent(spec);
+            });
+        }
+        return;
+    }
+    __block BOOL done = NO;
+    ReefOnMain(0, ^{
+        if (done) return;
+        done = YES;
+        ReefPostKeyEvent(line);
+    });
+}
+
+// A thread of its own (not a dispatch worker): it blocks in open/read for the whole run. Plain read(2), not stdio:
+// a FILE blocked in fgets would hold a lock that stderr's writers may wait for.
+static void *ReefKeysFifoThread(void *arg) {
+    const char *path = arg;
+    static char line[65536];
+    size_t length = 0;
+    for (;;) {
+        int fd = open(path, O_RDONLY);   // blocks until a writer opens the pipe
+        if (fd < 0) { sleep(1); continue; }
+        char chunk[4096];
+        ssize_t got;
+        while ((got = read(fd, chunk, sizeof chunk)) > 0) {
+            for (ssize_t i = 0; i < got; i++) {
+                if (chunk[i] != '\n') {
+                    if (chunk[i] != '\r' && length < sizeof line - 1) line[length++] = chunk[i];
+                    continue;
+                }
+                line[length] = 0;
+                if (length) @autoreleasepool { ReefFifoCommand([NSString stringWithUTF8String:line]); }
+                length = 0;
+            }
+        }
+        close(fd);
+    }
+    return NULL;
+}
+
+__attribute__((constructor)) static void ReefKeysFifo(void) {
+    const char *env = getenv("REEF_KEYS_FIFO");
+    if (!env || !*env) return;
+    char *path = strdup(env);
+    mkfifo(path, 0600);
+    // started once the program runs: a thread made while the loader is still running constructors waits for it
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 10), dispatch_get_global_queue(0, 0), ^{
+        pthread_t thread;
+        if (pthread_create(&thread, NULL, ReefKeysFifoThread, path) == 0) pthread_detach(thread);
+    });
 }
 
 // NSBrowser's matrix class (deprecated, column views are matrices of that class): kept, NSMatrix by default
