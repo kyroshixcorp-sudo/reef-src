@@ -679,3 +679,21 @@ __attribute__((constructor)) static void viewBackingPropertiesOnWindow(void) {
     Method m = class_getInstanceMethod([NSView class], sel_registerName("_setWindow:"));
     if (m) originalViewSetWindow = method_setImplementation(m, (IMP)viewSetWindow);
 }
+
+// NSDocumentController error presentation, missing from Reef's AppKit (GarageBand's document controller presents the
+// error of a document that cannot be reopened). As documented by Apple: willPresentError: answers the error unchanged;
+// presentError: sends willPresentError: to self, then presentError: to NSApp; the sheet variant does the same with
+// NSApp's presentError:modalForWindow:delegate:didPresentSelector:contextInfo:.
+static NSError *controllerWillPresentError(id self, SEL _cmd, NSError *error) { return error; }
+static BOOL controllerPresentError(id self, SEL _cmd, NSError *error) {
+    return [NSApp presentError:[self willPresentError:error]];
+}
+static void controllerPresentErrorSheet(id self, SEL _cmd, NSError *error, NSWindow *window, id delegate, SEL selector, void *context) {
+    [NSApp presentError:[self willPresentError:error] modalForWindow:window delegate:delegate didPresentSelector:selector contextInfo:context];
+}
+__attribute__((constructor)) static void addDocumentControllerErrors(void) {
+    Class c = [NSDocumentController class];
+    add(c, "willPresentError:", (IMP)controllerWillPresentError, "@@:@");
+    add(c, "presentError:", (IMP)controllerPresentError, "c@:@");
+    add(c, "presentError:modalForWindow:delegate:didPresentSelector:contextInfo:", (IMP)controllerPresentErrorSheet, "v@:@@@:^v");
+}
