@@ -16,3 +16,4 @@ GarageBand 10.4.15 on Reef (Linux, headless sway, grim), 2026-12-12. Files prefi
 - `garageband/fail-12-playhead-hidden-still-empty.png`: the same with the playhead (MTKView) hidden: the arrange area under it is still empty, so it is not a Metal layer covering it
 - `garageband/12-arrange-region-drawn.png`: with `+[NSView focusView]`: ruler, track name, lane and the recorded region with its notes
 - `garageband/13-arrange-playback.png`: playing the recording back, the playhead crossing the region
+- `garageband/14-track-lane-before-recording.png`: the new piano track before recording: ruler, grid, track name and lane
