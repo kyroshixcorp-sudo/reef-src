@@ -13,3 +13,6 @@ GarageBand 10.4.15 on Reef (Linux, headless sway, grim), 2026-12-12. Files prefi
 - `garageband/09-musical-typing-sounding.png`: Musical Typing playing the piano (C D E F G measured on the null sink)
 - `garageband/10-recording-musical-typing.png`: recording (R): the LCD shows the record mark and the chord being played ("C add 9")
 - `garageband/fail-11-playback-region-not-drawn.png`: playing the recording back (Space): the notes sound at their recorded times, but the track lane draws neither the region nor the track name
+- `garageband/fail-12-playhead-hidden-still-empty.png`: the same with the playhead (MTKView) hidden: the arrange area under it is still empty, so it is not a Metal layer covering it
+- `garageband/12-arrange-region-drawn.png`: with `+[NSView focusView]`: ruler, track name, lane and the recorded region with its notes
+- `garageband/13-arrange-playback.png`: playing the recording back, the playhead crossing the region

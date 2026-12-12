@@ -62,8 +62,8 @@ held for milliseconds). GarageBand still runs with `reef --stub-missing` (its Sw
 and a few overlays are not written yet).
 
 State on 2026-12-12 (HEAD package and wrappers): window, project chooser and the new project's Create New Track sheet
-work (with `REEF_IGNORE_UNRECOGNIZED=1`; the Open Recent menu setup, a few NSSegmentedCell asset methods and
-`+[NSView focusView]` are still answered with zero). `CoreMIDI` now keeps virtual endpoints with their properties
+work (with `REEF_IGNORE_UNRECOGNIZED=1`; the Open Recent menu setup and a few NSSegmentedCell asset methods
+are still answered with zero). `CoreMIDI` now keeps virtual endpoints with their properties
 (`CoreMIDI/EVIDENCE.md`; without them GarageBand showed "Error in CoreMidi: 1"). Pressing Create for a MIDI track
 crashed in `__dynamic_cast` (MADSP `CConvReverbShell::GetRealLength`, Space Designer setup): the loader dropped the addend
 of chained-fixup binds, so MADSP's type_infos pointed at `__si_class_type_info`'s vtable + 0 instead of + 16 and every
@@ -79,8 +79,11 @@ spinning in `dispatch_async`), and the loader's watchdog (`src/loader/realtime.c
 aid `REEF_REALTIME=0` (no real-time threads, as without RealtimeKit) is no longer needed; `REEF_RT_DEBUG=1` prints the
 watched threads. Recording works: R starts it (metronome count, the LCD shows the record mark and the chords), Musical Typing notes are
 recorded, Space stops, Return goes back and Space plays the notes back at their recorded times (measured on the null
-sink). The arrange area does not draw the region, the track name or the lane yet (GarageBand's MAWorkspace, MAGUI and
-MAVectorUIKit draw with Metal; not investigated). Still seen once: an early over-release in a dispatch worker's autorelease pool.
+sink). The arrange area (ruler, track name, lane, the region and its notes) draws: it is not Metal (only the playhead,
+`CLgPlayheadView`, is an MTKView) but plain `drawRect:` of `CLgSectionView`, whose drawing code (Logic's UniLib) asks
+`+[NSView focusView]` for the view being drawn and otherwise `-lockFocusIfCanDraw`; Reef had neither (nil, NO), so it
+drew nothing. The AppKit wrapper now answers `+focusView` with the view in `-_drawContentsInContext:local:beforeSubviews:`
+(per-thread stack), as AppKit locks focus on a view around `drawRect:`. Still seen once: an early over-release in a dispatch worker's autorelease pool.
 Test state: reef uses the passwd home, not `$HOME`; remove `~/Music/GarageBand/Untitled*.band`, the savedState,
 `NSRecentDocumentURLs` and `unsavedAutosavedURLs` (com.apple.garageband10.plist) between runs, or GarageBand reopens the
 last project.
