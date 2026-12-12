@@ -190,20 +190,23 @@ static void __reefPatternParse(const ReefText *source, ReefPattern *out) {
     out->after.length = n;
 }
 
+// Appends the text to the result as far as it fits in 512 units.
+static inline void __reefAppend(ReefText *result, const UChar *text, int32_t length) {
+    int32_t room = 0x200 - result->length;
+    int32_t n = length <= room ? length : room;
+    u_memcpy(result->text + result->length, text, n);
+    result->length += n;
+}
+
 // before a middle b after, each part cut to what fits in 512 units.
 static void __reefPatternApply(const ReefPattern *pattern, const ReefText *a, const ReefText *b, ReefText *out) {
     ReefText result;
     result.length = 0;
-    const struct { const UChar *text; int32_t length; } parts[5] = {
-        {pattern->before.text, pattern->before.length}, {a->text, a->length}, {pattern->middle.text, pattern->middle.length},
-        {b->text, b->length}, {pattern->after.text, pattern->after.length}};
-    for (int i = 0; i < 5; i++) {
-        int32_t room = 0x200 - result.length;
-        int32_t n = parts[i].length <= room ? parts[i].length : room;
-        if (i == 0 && n > 0x1ff) n = 0x200;
-        u_memcpy(result.text + result.length, parts[i].text, n);
-        result.length += n;
-    }
+    __reefAppend(&result, pattern->before.text, pattern->before.length);
+    __reefAppend(&result, a->text, a->length);
+    __reefAppend(&result, pattern->middle.text, pattern->middle.length);
+    __reefAppend(&result, b->text, b->length);
+    __reefAppend(&result, pattern->after.text, pattern->after.length);
     memcpy(out, &result, sizeof result);
 }
 

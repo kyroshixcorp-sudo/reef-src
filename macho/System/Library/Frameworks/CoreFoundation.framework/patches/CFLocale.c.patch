@@ -424,7 +424,7 @@
      if (!done) {
          char localeID[ULOC_FULLNAME_CAPACITY+ULOC_KEYWORD_AND_VALUES_CAPACITY];
          if (CFStringGetCString(locale->_identifier, localeID, sizeof(localeID)/sizeof(char), kCFStringEncodingASCII)) {
-@@ -1735,12 +2064,10 @@
+@@ -1735,28 +2064,15 @@
  #if U_ICU_VERSION_MAJOR_NUM > 54
      bool celsius = true;    // Default is Celsius
      bool done = false;
@@ -437,8 +437,26 @@
 -#endif
  #if TARGET_OS_MAC || TARGET_OS_WIN32 || TARGET_OS_LINUX || TARGET_OS_BSD
      if (!done) {
++        // The identifier is converted but not used any more.
          char localeID[ULOC_FULLNAME_CAPACITY+ULOC_KEYWORD_AND_VALUES_CAPACITY];
-@@ -1879,41 +2206,18 @@
+-        if (CFStringGetCString(locale->_identifier, localeID, sizeof(localeID)/sizeof(char), kCFStringEncodingASCII)) {
+-#if U_ICU_VERSION_MAJOR_NUM > 53 && __has_include(<_foundation_unicode/uameasureformat.h>)
+-            UErrorCode icuStatus = U_ZERO_ERROR;
+-            UAMeasureUnit unit;
+-            int32_t unitCount = uameasfmt_getUnitsForUsage(localeID, "temperature", "weather", &unit, 1, &icuStatus);
+-            if (U_SUCCESS(icuStatus) && unitCount > 0) {
+-                if (unit == UAMEASUNIT_TEMPERATURE_FAHRENHEIT) {
+-                    celsius = false;
+-                }
+-                done = true;
+-            }
+-#endif
+-        }
++        CFStringGetCString(locale->_identifier, localeID, sizeof(localeID), kCFStringEncodingASCII);
+     }
+     if (!done) {
+         UMeasurementSystem system = UMS_SI;
+@@ -1879,41 +2195,19 @@
  #endif
  
  static bool __CFLocaleFullName(const char *locale, const char *value, CFStringRef *out) {
@@ -468,7 +486,8 @@
 -
 -    // This locale is OK, so use the result.
 +    int32_t size = __reefLocaleDisplayName(value, locale, name, kMaxICUNameSize, &icuStatus);
-+    if (icuStatus == U_USING_DEFAULT_WARNING || icuStatus > U_ZERO_ERROR || size <= 0) return false;
++    if (icuStatus == U_USING_DEFAULT_WARNING || U_FAILURE(icuStatus)) return false;
++    if (size <= 0) return false;
      *out = CFStringCreateWithCharacters(kCFAllocatorSystemDefault, (UniChar *)name, size);
      return (*out != NULL);
 -#else
@@ -484,7 +503,7 @@
  #else
      *out = CFRetain(CFSTR("(none)"));
      return true;
-@@ -1927,7 +2231,7 @@
+@@ -1927,7 +2221,7 @@
      if (strlen(value) < sizeof(lid) - 3) {
  	strlcpy(lid, "en_", sizeof(lid));
  	strlcat(lid, value, sizeof(lid));
@@ -493,7 +512,7 @@
      }
      return false;
  #else
-@@ -1944,7 +2248,7 @@
+@@ -1944,7 +2238,7 @@
  	strlcpy(lid, "en_", sizeof(lid));
  	strlcat(lid, value, sizeof(lid));
  	strlcat(lid, "_US", sizeof(lid));
@@ -502,7 +521,7 @@
      }
      return false;
  #else
-@@ -1960,7 +2264,7 @@
+@@ -1960,7 +2254,7 @@
      if (strlen(value) < sizeof(lid) - 6) {
  	strlcpy(lid, "en_US_", sizeof(lid));
  	strlcat(lid, value, sizeof(lid));

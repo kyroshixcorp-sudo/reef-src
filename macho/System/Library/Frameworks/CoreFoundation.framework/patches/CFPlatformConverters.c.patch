@@ -1,0 +1,38 @@
+# Reef's changes to CFPlatformConverters.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE).
+# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception, see upstream/corefoundation/LICENSE.
+# Written from the published binary. SPDX-License-Identifier: Apache-2.0 WITH Swift-exception
+--- CFPlatformConverters.c
++++ CFPlatformConverters.c
+@@ -59,25 +59,18 @@
+     .isValidCombiningChar = NULL,
+ };
+ 
+-CF_PRIVATE const CFStringEncodingConverter *__CFStringEncodingGetExternalConverter(uint32_t encoding) {
++// The converters Reef has tables for (reef/CFTableEncodings.c).
++extern const CFStringEncodingConverter *__reefTableConverter(uint32_t encoding);
++extern CFStringEncoding *__reefTableEncodings(CFAllocatorRef allocator, CFIndex *numberOfConverters);
+ 
+-    // we prefer Text Encoding Converter ICU since it's more reliable
+-    if (__CFIsPlatformConverterAvailable(encoding)) {
+-        return &__CFPlatformBootstrap;
+-    } else {
+-#if TARGET_OS_MAC || TARGET_OS_WIN32 || TARGET_OS_LINUX || TARGET_OS_WASI
+-        if (__CFStringEncodingGetICUName(encoding)) {
+-            return &__CFICUBootstrap;
+-        }
+-#endif
+-        return NULL;
+-    }
++CF_PRIVATE const CFStringEncodingConverter *__CFStringEncodingGetExternalConverter(uint32_t encoding) {
++    if (__CFStringEncodingGetICUName(encoding)) return &__CFICUBootstrap;
++    return __reefTableConverter(encoding);
+ }
+ 
+ #if TARGET_OS_MAC
+ CF_PRIVATE CFStringEncoding *__CFStringEncodingCreateListOfAvailablePlatformConverters(CFAllocatorRef allocator, CFIndex *numberOfConverters) {
+-
+-    return NULL;
++    return __reefTableEncodings(allocator, numberOfConverters);
+ }
+ #elif TARGET_OS_WIN32
+         
