@@ -1,0 +1,12 @@
+# Tumult Hype 4 on reef: screenshots (headless sway, grim)
+
+- `hype/01-welcome.png`: first start, "Welcome to Hype" (installed reef only)
+- `hype/02-reopen-alert.png`: "reopen windows?" alert, with the framework wrappers
+- `hype/03-unlock-window.png`: Unlock Tumult Hype (a WebView page)
+- `hype/fail-04-unlock-webview-garbled.png`: the same page later: a tiled GPU buffer read as linear
+- `hype/05-start-trial-alert.png`: Free Viewer, File > New: "Start Free Trial" alert
+- `hype/06-trial-activated.png`: "Your trial has activated."
+- `hype/07-documents-and-welcome-panel.png`: two untitled documents and the Welcome panel (tiled by sway)
+- `hype/fail-08-scene-webview-garbled.png`: document window, scene editor garbled
+- `hype/09-scene-garble-fixed-render-device.png`: web process without a GPU device: no garble
+- `hype/fail-10-scene-black-overlaps-timeline.png`: floating window; the scene draws black and over the timeline
