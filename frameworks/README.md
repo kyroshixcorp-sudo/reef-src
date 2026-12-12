@@ -73,3 +73,22 @@ the Classic Electric Piano track. Still seen once: an early over-release in a di
 Test state: reef uses the passwd home, not `$HOME`; remove `~/Music/GarageBand/Untitled*.band`, the savedState,
 `NSRecentDocumentURLs` and `unsavedAutosavedURLs` (com.apple.garageband10.plist) between runs, or GarageBand reopens the
 last project.
+
+## Apple's own apps (hackathon 2026-12-12, branch `apps`)
+State with these wrappers installed in a Reef root (private prefix; `reef --stub-missing`, `=zero` for the
+Creator Studio apps):
+- QuickTime Player: files named on the command line open (`AppKitOpenArguments.m`, as macOS AppKit); mp4/mov H.264 +
+  AAC play with picture and sound. Clean `~/Library/Saved Application State/com.apple.QuickTimePlayerX.savedState`
+  between killed runs or a "Reopen windows?" alert takes the keys.
+- Photo Booth: main window. New frameworks ImageKit, OpenCL, IOPlatformPluginFamily, DisplayServices, login,
+  CPAnalytics; `AVCaptureDevice.systemPreferredCamera` finds a V4L2 camera (`tools/virtual-camera.sh` makes a
+  v4l2loopback one with SMPTE bars), but the preview stays black: CameraController never calls setCaptureDevice:
+  (not followed yet).
+- Keynote, Pages, Numbers Creator Studio: welcome window; Keynote's Continue works, then a Swift symbolic reference
+  to SwiftUI's `_TextRendererViewModifier` (absent in Reef's SwiftUI, with about 120 other SwiftUI members the apps
+  import) stops it. Needed: StoreKit 2 members (`StoreKit/`, stand-in containers so members get StoreKit's names),
+  the Dispatch serial queue overlay (`libswiftDispatch/`, `ReefDispatchExecutor/`), Accounts, colour content headroom,
+  SwiftUI `Color(cgColor:)` and ~190 string constants (`*/Sources/KeynoteConstants.c`, from symvals).
+- Missing *weak* imports are bound to NULL silently (no "stubbing" line): find them by comparing every image's
+  `llvm-objdump --macho --dyld-info` binds with the root's exports.
+- `mac-build.sh` applies `SLOT_ALIASES` to C-only wrappers too (re-export of a Reef symbol under Apple's name).
