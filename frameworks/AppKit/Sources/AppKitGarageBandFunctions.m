@@ -156,6 +156,32 @@ __attribute__((constructor)) static void ReefColorWells(void) {
     }
 }
 
+// Test aid: REEF_FOCUS="seconds:ClassName;..." makes the first view of that class in the key window its first responder.
+static NSView *ReefFindViewOfClass(NSView *v, Class c) {
+    if ([v isKindOfClass:c]) return v;
+    for (NSView *s in v.subviews) { NSView *f = ReefFindViewOfClass(s, c); if (f) return f; }
+    return nil;
+}
+
+__attribute__((constructor)) static void ReefFocusViews(void) {
+    const char *spec = getenv("REEF_FOCUS");
+    if (!spec) return;
+    for (NSString *item in [[NSString stringWithUTF8String:spec] componentsSeparatedByString:@";"]) {
+        NSRange colon = [item rangeOfString:@":"];
+        if (colon.location == NSNotFound) continue;
+        NSString *name = [item substringFromIndex:colon.location + 1];
+        __block BOOL done = NO;
+        ReefOnMain([[item substringToIndex:colon.location] doubleValue], ^{
+            if (done) return;
+            done = YES;
+            NSWindow *w = NSApp.keyWindow ?: NSApp.mainWindow;
+            NSView *v = ReefFindViewOfClass(w.contentView, NSClassFromString(name));
+            BOOL ok = v && [w makeFirstResponder:v];
+            fprintf(stderr, "focus: %s %s\n", name.UTF8String, ok ? "ok" : "failed");
+        });
+    }
+}
+
 // Test aid: REEF_SEND="seconds:Window title:selector;..." sends the action message to the controller of that window
 // (its window controller, else its delegate), with the window as sender.
 __attribute__((constructor)) static void ReefSendActions(void) {

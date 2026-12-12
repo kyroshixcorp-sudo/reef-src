@@ -25,7 +25,7 @@ parser.add_argument("--speed", type=float, default=1.0, help="multiplies every d
 parser.add_argument("--open", action="store_true")
 args = parser.parse_args()
 
-menus, keys, presses, wells = [], [], [], []
+menus, keys, presses, wells, focus = [], [], [], [], []
 t = 20.0   # seconds after launch: the untitled document is open by then
 
 
@@ -78,6 +78,8 @@ animate("Rectangle", 3, [("Down", 13)], "#7b2ff7", "#ff006e")
 animate("Polygon", 3, [("Left", 20), ("Down", 12)], "#ffd23f", "#00b8a9")
 animate("Ellipse", 3, [("Right", 20), ("Down", 12)], "#3a86ff", "#7b2ff7")
 menu("Animation>Jump to Start", 1.0)
+menu("View>Scene Inspector", 1.0)
+color(0, "#14142b")   # the scene's background colour (set last: afterwards the arrow keys no longer move elements)
 
 os.makedirs(args.out, exist_ok=True)
 export = os.path.join(args.out, "hype-demo.html")
@@ -91,6 +93,7 @@ env.update({
     "REEF_MENU": ";".join(menus),
     "REEF_KEYS": ";".join(keys),
     "REEF_COLORWELL": ";".join(wells),
+    "REEF_FOCUS": ";".join(focus),
     "REEF_SAVE_PANEL": export,
 })
 if args.headless:

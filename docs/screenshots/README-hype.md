@@ -17,3 +17,4 @@
 - `hype/15-preview-in-firefox-headless.png`: Preview in Browser: the page served by Hype's preview server, rendered by Firefox (headless)
 - `hype/16-element-inspector-fill-color.png`: Element inspector, fill colour set through the colour well (REEF_COLORWELL)
 - `hype/17-exported-animation-firefox.png`: the animation of tools/hype-demo.py, exported as HTML5, playing in Firefox
+- `hype/18-final-animation-start.png`, `hype/19-final-animation-end.png`: tools/hype-demo.py's export in Firefox, near the start and at the end
