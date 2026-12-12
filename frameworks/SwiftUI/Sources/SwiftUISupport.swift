@@ -332,3 +332,11 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: V
         }
     }
 }
+
+// MARK: Color(cgColor:) (macOS 14): the same colour as Color(_: CGColor), which Reef's SwiftUI has (Numbers)
+
+extension Color {
+    public init(cgColor: CGColor) {
+        self.init(cgColor)
+    }
+}
