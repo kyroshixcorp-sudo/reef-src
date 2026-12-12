@@ -14,3 +14,4 @@
 - `hype/12-scene-editor-dom-bridge.png`: scene editor with the DOM bridge: grey surroundings, white 600x400 scene, rulers
 - `hype/13-shapes-inserted.png`: Insert > Ellipse and Insert > Rectangle: elements, handles, timeline rows
 - `hype/14-animation-recorded.png`: Record Animation, playhead to 2 s, ellipse moved with arrow keys: keyframes and motion path
+- `hype/15-preview-in-firefox-headless.png`: Preview in Browser: the page served by Hype's preview server, rendered by Firefox (headless)
