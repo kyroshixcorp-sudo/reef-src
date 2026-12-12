@@ -58,7 +58,11 @@ Bring-up aids (environment, off by default): `REEF_IGNORE_UNRECOGNIZED=1` (unrec
 printed once; out-of-range attribute ranges are skipped); test aids of the AppKit wrapper: `REEF_PRESS="secs:Title;..."`
 (press a button by title, retried for 60 s), `REEF_PRESS_LIST=secs` (windows, buttons, targets, actions, toolbar items),
 `REEF_SEND="secs:Window title:selector"` (action to the window's controller), `REEF_KEYS="secs:cmd+k;secs:a/400"` (keys,
-held for milliseconds). GarageBand still runs with `reef --stub-missing` (its Swift imports from SwiftUI, Charts, CoreML
+held for milliseconds), `REEF_KEYS_FIFO=path` (a named pipe read during the run, one command per line: `press:Title`,
+`keys:SPEC` with REEF_KEYS's syntax and the seconds counted from the read, or a key typed at once; for scripts that act
+when they see the app is ready, e.g. the GarageBand quick demo). Blocks queued in the same run loop batch run in turn:
+a press whose click opens a modal alert holds the other blocks of its batch until the alert ends, so press the alert's
+button from a later block (the pipe, or a later time). GarageBand still runs with `reef --stub-missing` (its Swift imports from SwiftUI, Charts, CoreML
 and a few overlays are not written yet).
 
 State on 2026-12-12 (HEAD package and wrappers): window, project chooser and the new project's Create New Track sheet
