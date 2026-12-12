@@ -42,14 +42,32 @@ static NSButton *ReefFindButton(NSView *v, NSString *title) {
     return nil;
 }
 
+// Test aid: REEF_COLORWELL="seconds:N:#rrggbb;..." gives the Nth visible colour well (counted in the key window,
+// then in the other windows, depth first) that colour as a user would: its value binding is updated and its action sent.
+static Class ReefCollectClass;
+static void ReefCollectWells(NSView *v, NSMutableArray *wells) {
+    if (v.hidden) return;
+    if ([v isKindOfClass:ReefCollectClass ?: [NSColorWell class]]) [wells addObject:v];
+    for (NSView *s in v.subviews) ReefCollectWells(s, wells);
+}
+
+__attribute__((constructor)) static void ReefColorWells(void);
+
 static void ReefListButtons(NSView *v, int depth) {
+    if ([v isKindOfClass:[NSSlider class]])
+        fprintf(stderr, "  slider %s %g..%g = %g\n", NSStringFromRect([v convertRect:v.bounds toView:nil]).UTF8String,
+                ((NSSlider *)v).minValue, ((NSSlider *)v).maxValue, ((NSSlider *)v).doubleValue);
+    if ([v isKindOfClass:[NSColorWell class]])
+        fprintf(stderr, "  colorwell %s%s\n", NSStringFromRect([v convertRect:v.bounds toView:nil]).UTF8String, v.hidden ? " hidden" : "");
     if ([v isKindOfClass:[NSButton class]])
         fprintf(stderr, "  button '%s' %s%s target=%s action=%s\n", ((NSButton *)v).title.UTF8String, NSStringFromRect([v convertRect:v.bounds toView:nil]).UTF8String,
                 v.hidden ? " hidden" : "", object_getClassName(((NSButton *)v).target), sel_getName(((NSButton *)v).action));
     for (NSView *s in v.subviews) ReefListButtons(s, depth + 1);
 }
 
-static void ReefOnMain(double seconds, void (^block)(void)) {
+static void ReefOnMain(double seconds, void (^inner)(void)) {
+    // flushed: apps may reopen stderr on a buffered log file (Tumult Hype: ~/Library/Logs/HypeLog.txt)
+    void (^block)(void) = ^{ inner(); fflush(stderr); };
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_global_queue(0, 0), ^{
         CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, block);
         CFRunLoopPerformBlock(CFRunLoopGetMain(), (__bridge CFStringRef)NSModalPanelRunLoopMode, block);
@@ -86,7 +104,9 @@ __attribute__((constructor)) static void ReefPressButtons(void) {
             if (done) return;
             done = YES;
             for (NSWindow *w in NSApp.windows) {
-                fprintf(stderr, "window '%s' %s visible=%d key=%d\n", w.title.UTF8String, NSStringFromRect(w.frame).UTF8String, w.visible, w.keyWindow);
+                fprintf(stderr, "window '%s' %s %s visible=%d key=%d opaque=%d level=%ld parent=%s children=%lu\n", w.title.UTF8String, object_getClassName(w),
+                        NSStringFromRect(w.frame).UTF8String, w.visible, w.keyWindow, w.opaque, (long)w.level,
+                        w.parentWindow ? object_getClassName(w.parentWindow) : "-", (unsigned long)w.childWindows.count);
                 ReefListButtons(w.contentView.superview ?: w.contentView, 1);
                 for (NSToolbarItem *item in w.toolbar.items)
                     fprintf(stderr, "  toolbar item '%s' label '%s' action=%s view=%s\n", item.itemIdentifier.UTF8String, item.label.UTF8String,
@@ -103,6 +123,97 @@ __attribute__((constructor)) static void ReefPressButtons(void) {
         if (colon.location == NSNotFound) continue;
         t = [[item substringToIndex:colon.location] doubleValue];
         ReefPressLater([item substringFromIndex:colon.location + 1], t, 60);
+    }
+}
+
+static NSColor *ReefColorFromHex(NSString *hex) {
+    unsigned value = 0;
+    [[NSScanner scannerWithString:[hex stringByReplacingOccurrencesOfString:@"#" withString:@""]] scanHexInt:&value];
+    return [NSColor colorWithSRGBRed:((value >> 16) & 255) / 255.0 green:((value >> 8) & 255) / 255.0 blue:(value & 255) / 255.0 alpha:1];
+}
+
+// Test aid: REEF_SLIDER="seconds:N:value;..." moves the Nth visible slider (counted as for REEF_COLORWELL) to the value.
+__attribute__((constructor)) static void ReefSliders(void) {
+    const char *spec = getenv("REEF_SLIDER");
+    if (!spec) return;
+    for (NSString *item in [[NSString stringWithUTF8String:spec] componentsSeparatedByString:@";"]) {
+        NSArray *parts = [item componentsSeparatedByString:@":"];
+        if (parts.count != 3) continue;
+        NSUInteger index = [parts[1] integerValue];
+        double value = [parts[2] doubleValue];
+        __block BOOL done = NO;
+        ReefOnMain([parts[0] doubleValue], ^{
+            if (done) return;
+            done = YES;
+            NSMutableArray *sliders = [NSMutableArray array];
+            NSMutableArray *windows = [NSApp.windows mutableCopy];
+            if (NSApp.keyWindow) { [windows removeObject:NSApp.keyWindow]; [windows insertObject:NSApp.keyWindow atIndex:0]; }
+            ReefCollectClass = [NSSlider class];
+            for (NSWindow *w in windows)
+                if (w.visible) ReefCollectWells(w.contentView.superview ?: w.contentView, sliders);
+            ReefCollectClass = nil;
+            if (index >= sliders.count) { fprintf(stderr, "slider: no slider %lu\n", (unsigned long)index); return; }
+            NSSlider *slider = sliders[index];
+            slider.doubleValue = value;
+            NSDictionary *binding = [slider infoForBinding:NSValueBinding];
+            if (binding) [binding[NSObservedObjectKey] setValue:@(value) forKeyPath:binding[NSObservedKeyPathKey]];
+            if (slider.action) [NSApp sendAction:slider.action to:slider.target from:slider];
+            fprintf(stderr, "slider: %lu = %g (binding %s)\n", (unsigned long)index, value, binding ? "yes" : "no");
+        });
+    }
+}
+
+__attribute__((constructor)) static void ReefColorWells(void) {
+    const char *spec = getenv("REEF_COLORWELL");
+    if (!spec) return;
+    for (NSString *item in [[NSString stringWithUTF8String:spec] componentsSeparatedByString:@";"]) {
+        NSArray *parts = [item componentsSeparatedByString:@":"];
+        if (parts.count != 3) continue;
+        NSUInteger index = [parts[1] integerValue];
+        NSColor *color = ReefColorFromHex(parts[2]);
+        __block BOOL done = NO;
+        ReefOnMain([parts[0] doubleValue], ^{
+            if (done) return;
+            done = YES;
+            NSMutableArray *wells = [NSMutableArray array];
+            NSMutableArray *windows = [NSApp.windows mutableCopy];
+            if (NSApp.keyWindow) { [windows removeObject:NSApp.keyWindow]; [windows insertObject:NSApp.keyWindow atIndex:0]; }
+            for (NSWindow *w in windows)
+                if (w.visible) ReefCollectWells(w.contentView.superview ?: w.contentView, wells);
+            if (index >= wells.count) { fprintf(stderr, "colorwell: no well %lu (%lu)\n", (unsigned long)index, (unsigned long)wells.count); return; }
+            NSColorWell *well = wells[index];
+            well.color = color;
+            NSDictionary *binding = [well infoForBinding:NSValueBinding];
+            if (binding) [binding[NSObservedObjectKey] setValue:color forKeyPath:binding[NSObservedKeyPathKey]];
+            if (well.action) [NSApp sendAction:well.action to:well.target from:well];
+            fprintf(stderr, "colorwell: %lu = %s (binding %s)\n", (unsigned long)index, [parts[2] UTF8String], binding ? "yes" : "no");
+        });
+    }
+}
+
+// Test aid: REEF_FOCUS="seconds:ClassName;..." makes the first view of that class in the key window its first responder.
+static NSView *ReefFindViewOfClass(NSView *v, Class c) {
+    if ([v isKindOfClass:c]) return v;
+    for (NSView *s in v.subviews) { NSView *f = ReefFindViewOfClass(s, c); if (f) return f; }
+    return nil;
+}
+
+__attribute__((constructor)) static void ReefFocusViews(void) {
+    const char *spec = getenv("REEF_FOCUS");
+    if (!spec) return;
+    for (NSString *item in [[NSString stringWithUTF8String:spec] componentsSeparatedByString:@";"]) {
+        NSRange colon = [item rangeOfString:@":"];
+        if (colon.location == NSNotFound) continue;
+        NSString *name = [item substringFromIndex:colon.location + 1];
+        __block BOOL done = NO;
+        ReefOnMain([[item substringToIndex:colon.location] doubleValue], ^{
+            if (done) return;
+            done = YES;
+            NSWindow *w = NSApp.keyWindow ?: NSApp.mainWindow;
+            NSView *v = ReefFindViewOfClass(w.contentView, NSClassFromString(name));
+            BOOL ok = v && [w makeFirstResponder:v];
+            fprintf(stderr, "focus: %s %s\n", name.UTF8String, ok ? "ok" : "failed");
+        });
     }
 }
 
@@ -258,7 +369,7 @@ __attribute__((constructor)) static void addTextViewMethods(void) {
 }
 
 // Test aid: REEF_KEYS="seconds:key;seconds:key ..." types into the key window that many seconds after launch.
-// A key is a character, Space, Return, Escape or Delete, with "cmd+", "shift+", "alt+" or "ctrl+" in front for
+// A key is a character, Space, Return, Escape, Delete, Tab or an arrow (Left, Right, Up, Down), with "cmd+", "shift+", "alt+" or "ctrl+" in front for
 // modifiers, and "/milliseconds" behind to hold it (default 120).
 static void ReefPostKeyEvent(NSString *spec) {
     NSEventModifierFlags flags = 0;
@@ -281,6 +392,14 @@ static void ReefPostKeyEvent(NSString *spec) {
     else if ([spec isEqualToString:@"Return"]) { chars = @"\r"; code = 36; }
     else if ([spec isEqualToString:@"Escape"]) { chars = @"\x1b"; code = 53; }
     else if ([spec isEqualToString:@"Delete"]) { chars = @"\x7f"; code = 51; }
+    else if ([spec isEqualToString:@"Tab"]) { chars = @"\t"; code = 48; }
+    else if ([@[@"Left", @"Right", @"Down", @"Up"] containsObject:spec]) {
+        NSUInteger i = [@[@"Left", @"Right", @"Down", @"Up"] indexOfObject:spec];
+        unichar c = (unichar)(NSLeftArrowFunctionKey + (i == 0 ? 2 : i == 1 ? 3 : i == 2 ? 1 : 0));
+        chars = [NSString stringWithCharacters:&c length:1];
+        code = (unsigned short)(123 + i);   // kVK_LeftArrow, RightArrow, DownArrow, UpArrow
+        flags |= NSEventModifierFlagFunction | NSEventModifierFlagNumericPad;
+    }
     else {
         static const char *keys = "asdfhgzxcv?bqweryt123465=97-80]ou[ip?lj'k;\\,/nm.";
         const char *p = strchr(keys, tolower([spec characterAtIndex:0]));

@@ -12,3 +12,11 @@
   QoS class or flags beyond 0x3. `thread_policy`: 0 for timesharing, round robin, FIFO; 28 (KERN_INVALID_POLICY) otherwise.
 - `_dyld_objc_notify_register` (objc4 source, load_categories_nolock, _objc_realizeClassFromSwift): categories whose class
   is a Swift class stub (isa 1..15) wait in unattachedCategories and are attached by methodizeClass(cls, previously).
+
+## bind(2): IPv6 wildcard beside an IPv4 wildcard on the same port (2026-12-12)
+Observed on the Mac VM (macOS 26.7.2) with a small test program: a TCP socket bound to 0.0.0.0 on port 0 (listening), then
+an AF_INET6 socket (IPV6_V6ONLY reads 0, the default) bound to [::] on the same port: `bind` returns 0, with and without
+SO_REUSEADDR on both. Linux answers EADDRINUSE for the second bind unless the IPv6 socket is IPv6 only. Tumult Hype 4's
+preview server binds exactly so (strace under reef: IPv4 port 0, then IPv6 on that port, five attempts, then "giving up
+trying to start HTTP Server"). `libSystemSockets.c` retries such a refused bind with IPV6_V6ONLY set: IPv4 clients
+reach the IPv4 socket, as on macOS where the more specific IPv4 binding receives them.
