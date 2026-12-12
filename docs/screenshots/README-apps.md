@@ -1,0 +1,12 @@
+# Apple's own apps on Reef (hackathon 2026-12-12): screenshots
+
+Taken on a private headless sway (gles2 renderer), with `reef --stub-missing` and the wrappers of branch `apps`
+installed into a private Reef root. `fail-` marks a failure that was fixed (or is still open) later.
+
+## QuickTime Player (10.5, macOS 26)
+- fail-qt-01-no-window-at-launch.png: started without a file: no window (the launch Open panel is not drawn by Reef)
+- qt-02-movie-window-loading.png: started with `test.mp4` on the command line: the movie window opens and stays
+  "Loading..." (the installed media wrappers were older than the sources)
+- qt-03-mp4-playing.png: H.264/AAC mp4 playing (rebuilt AVFoundation, AVKit, PhotosFormats...), 440 Hz tone heard
+  on the PulseAudio null sink
+- qt-04-mov-playing.png: the same clip as a QuickTime .mov
