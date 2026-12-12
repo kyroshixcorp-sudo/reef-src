@@ -60,3 +60,24 @@ printed once; out-of-range attribute ranges are skipped); test aids of the AppKi
 `REEF_SEND="secs:Window title:selector"` (action to the window's controller), `REEF_KEYS="secs:cmd+k;secs:a/400"` (keys,
 held for milliseconds). GarageBand still runs with `reef --stub-missing` (its Swift imports from SwiftUI, Charts, CoreML
 and a few overlays are not written yet).
+
+## Tumult Hype 4 (4.1.x)
+Hype runs on Reef up to making an animation and showing it in a browser: start, trial activation, the document window
+with its scene editor, inserting shapes, recording animations on the timeline, colours, Preview in Browser and File >
+Export as HTML5 > Folder (`tools/hype-demo.py` builds a small animation that way). What it needed:
+- `libSystem`: `bind` of the IPv6 wildcard beside an IPv4 wildcard on the same port, as BSD allows (its preview server).
+- `CFNetwork`: `CFHTTPMessageCopyRequestURL` of a received request relative to `http://Host/` (CocoaHTTPServer routes on
+  the relative string). Evidence: CFNetwork/EVIDENCE.md.
+- `WebKit`: the legacy WebView's Objective-C DOM (`DOMDocument`, nodes, elements, styles, ranges, events) as proxies of
+  page objects driven through synchronous script evaluation, and `WebFrameView` with its scroll and document views
+  following the page; a web view that does not draw its background gets the colour of the view behind it (Reef's page
+  is opaque). `REEF_LOG_DOM=1` traces the DOM calls; `REEF_EVAL="secs:script"` evaluates a script in every web view.
+- `AppKit`: borderless child windows become popups of their parent at their place (Reef made them toplevels the
+  compositor placed anywhere); `NSWorkspace openURLs:withApplicationAtURL:options:configuration:error:`.
+- Test aids added: arrow keys and Tab in `REEF_KEYS`; `REEF_COLORWELL="secs:N:#rrggbb"` (Nth visible colour well, binding
+  and action); `REEF_FOCUS="secs:Class"`; `REEF_SAVE_PANEL="path|path"` (answers save/open panels in turn without
+  showing them); `REEF_OPEN_URL_LOG=file` (logs URLs instead of opening them); `REEF_LOG_CHILD_WINDOWS=1`.
+Notes: Hype reopens stderr on `~/Library/Logs/HypeLog.txt` (the folder must exist), so the aids' output is there. Under
+a software compositor (sway with the pixman renderer) web views show tiled GPU buffers read as linear (rows repeated);
+with a GPU renderer they draw right. Not working yet: File > Save ("The document could not be saved.", nothing is
+written), Edit Element's Inner HTML (hangs), the toolbar items and the timecode text are not drawn.
