@@ -48,8 +48,12 @@ static double ReefScalar(id v) { return [v respondsToSelector:@selector(doubleVa
 static CIImage *ReefRunKernel(NSString *source, CGRect extent, NSArray *args)
 {
     BOOL fishEye = [source containsString:@"fishEye"], funHouse = [source containsString:@"funHouse"];
-    if ((!fishEye && !funHouse) || args.count < 3 || ![args[0] isKindOfClass:[CIImage class]]) return nil;
-    CIImage *input = args[0];
+    if ((!fishEye && !funHouse) || args.count < 3) return nil;
+    id first = args[0];
+    // A sampler argument: Reef's CISampler keeps its image as its -definition.
+    if ([first isKindOfClass:[CISampler class]]) first = [(CISampler *)first definition];
+    if (![first isKindOfClass:[CIImage class]]) return nil;
+    CIImage *input = first;
     CGRect inExtent = CGRectIntegral(input.extent);
     if (CGRectIsInfinite(inExtent) || CGRectIsEmpty(inExtent)) inExtent = CGRectIntegral(extent);
     long iw = (long)inExtent.size.width, ih = (long)inExtent.size.height;
@@ -135,3 +139,50 @@ __attribute__((constructor)) static void ReefKernelsInstall(void)
         }));
     }
 }
+
+// The original kernel API (macOS 10.4): -[CIFilter apply:arguments:options:] and the variadic -apply: (kernel, its
+// arguments, then option key/value pairs, nil-terminated). The output covers kCIApplyOptionExtent when given, else the
+// extent of kCIApplyOptionDefinition, else that of the first sampler or image argument.
+static CGRect ReefApplyExtent(NSArray *args, NSDictionary *options)
+{
+    id extent = options[kCIApplyOptionExtent];
+    if ([extent isKindOfClass:[NSArray class]] && [extent count] == 4)
+        return CGRectMake([extent[0] doubleValue], [extent[1] doubleValue], [extent[2] doubleValue], [extent[3] doubleValue]);
+    id definition = options[kCIApplyOptionDefinition] ?: args.firstObject;
+    if ([definition isKindOfClass:[CISampler class]]) definition = [(CISampler *)definition definition];
+    if ([definition respondsToSelector:@selector(extent)]) return [(CIImage *)definition extent];
+    return CGRectNull;
+}
+
+@implementation CIFilter (ReefApplyKernel)
+- (CIImage *)apply:(CIKernel *)kernel arguments:(NSArray *)args options:(NSDictionary *)options
+{
+    CGRect extent = ReefApplyExtent(args, options);
+    if (CGRectIsNull(extent)) return nil;
+    return ReefRunKernel(objc_getAssociatedObject(kernel, &kReefKernelSource), extent, args);
+}
+- (CIImage *)apply:(CIKernel *)kernel, ...
+{
+    NSMutableArray *args = [NSMutableArray array];
+    NSMutableDictionary *options = [NSMutableDictionary dictionary];
+    va_list ap;
+    va_start(ap, kernel);
+    id value;
+    while ((value = va_arg(ap, id))) {
+        if ([value isKindOfClass:[NSString class]] && [(NSString *)value hasPrefix:@"kCIApplyOption"]) {
+            id option = va_arg(ap, id);
+            if (option) options[value] = option;
+            continue;
+        }
+        if ([value isEqual:kCIApplyOptionDefinition] || [value isEqual:kCIApplyOptionExtent] ||
+            [value isEqual:kCIApplyOptionColorSpace] || [value isEqual:kCIApplyOptionUserInfo]) {
+            id option = va_arg(ap, id);
+            if (option) options[value] = option;
+            continue;
+        }
+        [args addObject:value];
+    }
+    va_end(ap);
+    return [self apply:kernel arguments:args options:options];
+}
+@end
