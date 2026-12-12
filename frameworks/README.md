@@ -84,9 +84,10 @@ Creator Studio apps):
   CPAnalytics; `AVCaptureDevice.systemPreferredCamera` finds a V4L2 camera (`tools/virtual-camera.sh` makes a
   v4l2loopback one with SMPTE bars), but the preview stays black: CameraController never calls setCaptureDevice:
   (not followed yet).
-- Keynote, Pages, Numbers Creator Studio: welcome window; Keynote's Continue works, then a Swift symbolic reference
-  to SwiftUI's `_TextRendererViewModifier` (absent in Reef's SwiftUI, with about 120 other SwiftUI members the apps
-  import) stops it. Needed: StoreKit 2 members (`StoreKit/`, stand-in containers so members get StoreKit's names),
+- Keynote, Pages, Numbers Creator Studio: welcome window; Keynote's Continue leads to "What's New in Keynote" (SwiftUI
+  text renderer types added, `SwiftUI/Sources/SwiftUITextRenderer.swift`, exported through `ALIAS_RENAME`); its
+  Continue then calls a NULL Swift closure from a dispatch block in TSApplication (not found yet; making missing weak
+  functions stubs in the loader did not change it). About 100 more SwiftUI members the apps import are absent. Needed: StoreKit 2 members (`StoreKit/`, stand-in containers so members get StoreKit's names),
   the Dispatch serial queue overlay (`libswiftDispatch/`, `ReefDispatchExecutor/`), Accounts, colour content headroom,
   SwiftUI `Color(cgColor:)` and ~190 string constants (`*/Sources/KeynoteConstants.c`, from symvals).
 - Missing *weak* imports are bound to NULL silently (no "stubbing" line): find them by comparing every image's
