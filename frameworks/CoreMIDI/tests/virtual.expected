@@ -1,0 +1,43 @@
+src create -> 0
+dst create -> 0
+source ref N
+  name -> 0 'Probe Out'
+  displayName -> 0 'Probe Out'
+  model -> -10835 ''
+  manufacturer -> -10835 ''
+  driver -> -10835 ''
+  uniqueID -> 0 ID
+  supportsGeneralMIDI -> -10835 0
+  receiveChannels -> -10835 0
+  transmitChannels -> -10835 0
+  isBroadcast -> -10835 0
+  private -> -10835 0
+  offline -> -10835 0
+  protocol -> 0 1
+  EndpointGetEntity -> -10842 0
+destination ref N
+  name -> 0 'Probe In'
+  displayName -> 0 'Probe In'
+  model -> -10835 ''
+  manufacturer -> -10835 ''
+  driver -> -10835 ''
+  uniqueID -> 0 ID
+  supportsGeneralMIDI -> -10835 0
+  receiveChannels -> -10835 0
+  transmitChannels -> -10835 0
+  isBroadcast -> -10835 0
+  private -> -10835 0
+  offline -> -10835 0
+  protocol -> 0 1
+  EndpointGetEntity -> -10842 0
+find src by id -> 0 same=1 type=2
+set uniqueID 12345 -> 0
+  uniqueID after -> 0 12345
+set custom int -> 0
+  custom -> 0 7
+connect port to own source -> 0
+connect port to own destination -> -10832
+sources 1 destinations 1
+get string of 0 -> -50
+dispose src -> 0
+  name after dispose -> -50 ''
