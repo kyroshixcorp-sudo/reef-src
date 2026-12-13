@@ -126,22 +126,37 @@ Creator Studio apps):
     as on macOS (measured on the Mac VM) CIColorControls, CIColorInvert, CITemperatureAndTint (matrix known only for
     the pair Thermal Camera passes). Effect chains read from Photo Booth's `PBEffect*::outputImage`. All colour and
     distortion effects of pages 2 and 3 render (table and screenshots in `docs/screenshots/photobooth/fx-*.png`);
-    the face effects of page 1 find no face (Vision answers no faces) and show the plain picture. Color Pencil takes
-    a few seconds for its first full-size frame (motion blur of the pencil texture, then cached). Intermittent: after
-    choosing an effect the full-size preview sometimes stays black with the small tile picture in its corner (seen
-    with Twirl, Dent, X-Ray, Normal; not with Comic Book); choosing the effect again shows it. Cause not found.
+    the face effects of page 1 find no face (Vision answers no faces) and show the plain picture. Color Pencil's
+    motion blur works on one tile of the tiled pencil texture (a tiled plane stays periodic), not on the whole plane.
+  - Black preview after choosing an effect (fixed 2026-12-13): the full-size preview sometimes showed black with the
+    tile-size picture in its top-left corner. Not a lost callback: Photo Booth renders every frame of the grid's
+    effects (preview-size images, at their extent, into each layer's drawable); the grid frame in flight when a tile
+    is clicked drew the chosen effect's preview-size image into its now full-size drawable, and Reef's CPU effects
+    ran at about 1 frame/s, so that frame stayed 1-3 s (on a Mac it lasts 1/30 s). A profile showed 17% of the time
+    in CFStringCompare: the CPU filters compared the filter name for every pixel. Now the kind is decided once per
+    image and the row loops run on the utility queue (`CoreImagePixelFilters.m`). Headless loop (each effect chosen 5
+    times in a row, screenshot 3.5 s after the click): 6 black of 85 before, 0 of 90 after.
+  - Face effects: `REEF_VISION_CENTRED_FACE=1` makes Vision report one face in the middle of every frame (a stub, no
+    detection; off by default because a face that is not there does not look right on a landscape). With it all 8 run:
+    Lovestruck hearts and Dizzy birds circle above the middle, the others are bumps/pinches at the invented eyes and
+    mouth. It needed `-[CIImage imageByCompositingOverImage:]` (`CoreImageCompositing.m`), without which Lovestruck
+    gave a nil image and Photo Booth stopped in `-[PBEffect cropToReference:]`.
     Survey 2026-12-12 (autumn photo camera): works: Sepia, Black and White, Plastic Camera, Comic Book, Color Pencil,
     Glow, Thermal Camera, X-Ray, Bulge (weak), Dent (weak), Twirl, Squeeze, Mirror, Light Tunnel, Fish Eye, Stretch,
     Normal; no visible effect (no face): Space Alien, Nose Twirl, Chipmunk, Lovestruck, Dizzy, Blockhead, Bug Out, Frog.
   - Effects grid: Photo Booth removes the grid and re-enables the Effects button only from the stop callback of an
     `_InvokerAnimation` (a CABasicAnimation without a key path used as a timer). Reef's Core Animation never ran such
     animations; `QuartzCore/Sources/QuartzCoreAnimationDelegate.m` calls their delegate after the duration. Now the
-    Effects button opens the grid again (effects switch live) and no grid tile stays over the title bar.
+    Effects button opens the grid again (effects switch live) and no grid tile stays over the title bar. An animation
+    replaced under its key or removed early tells its delegate finished:NO at once, as on macOS 26 (Mac VM probe).
     `REEF_CI_OFF=CIName,...` and `REEF_CI_LOG=1` help find which filter breaks an effect.
   - Demo: `tools/photobooth-demo.sh` (window frame preference 960x720 centred, Effects by title, Comic Book or
     `PB_EFFECT=bw|sepia|pencil|plastic`, Take Photo); `tools/virtual-camera.sh` shows `CAMERA_IMAGE` or colour bars.
   - Debug aids (AppKit wrapper): `REEF_DUMP_LAYER_TREE=secs`, `REEF_LOG_NOTIFICATION=name`,
     `REEF_DEBUG_WATCH_REMOVE=Class`, `REEF_LOG_EXCEPTIONS=1`; Photo Booth's own log: defaults `Log`, `Log Everything`.
+    QuartzCore wrapper: `REEF_TRACE_METHODS="Class:selector,..."` logs calls (time, thread, receiver, first
+    arguments) without stopping the process (the black-preview race never happened under gdb);
+    `REEF_LOG_ANIMATIONS=1` logs animations, their runs and stops.
 - Keynote, Pages, Numbers Creator Studio: welcome window; Keynote's Continue leads to "What's New in Keynote" (SwiftUI
   text renderer types added, `SwiftUI/Sources/SwiftUITextRenderer.swift`, exported through `ALIAS_RENAME`); its
   Continue then calls a NULL Swift closure from a dispatch block in TSApplication (not found yet; making missing weak
