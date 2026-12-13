@@ -1,0 +1,28 @@
+# Binary patch of the original libobjc.A.dylib (Reef's own Objective-C runtime, not rebuilt from source yet), applied by
+# tools/patch-macho.py (tools/make-deb.sh does it for the package). Lines: offset, the bytes there, the new bytes.
+#
+# A class is treated as having custom retain/release until the realization has scanned it, as in Apple's objc4
+# (class_rw_t starts without FAST_HAS_DEFAULT_RR; the RR scanner sets it only once the class and its superclass are
+# known to use NSObject's). Reef's _realizeClassWithoutSwiftInitializer published the class's runtime data (cls+0x18)
+# with flags 1|meta<<1 and set the custom-RR flag 0x10 only at the end, after realizing the superclass and the
+# metaclass and scanning the method lists, all under the runtime lock; objc_retain, objc_release, objc_autorelease
+# and the return value handoff read the flags without the lock. A thread retaining or releasing an instance of a class
+# that another thread was realizing (Swift objects, OS_object, other custom-RR classes) took NSObject's side-table
+# path instead of the class's retain/release: the counts disagreed and the object was freed early
+# (tests/objc/rrrace-gen.py: about 1000 of 2000 instances unbalanced; 0 with this patch).
+# After the patch the flags start as 0x11|meta<<1 (custom: the fast paths send retain/release, whose lookup waits for
+# the realization) and 0x10 is cleared at the end unless the superclass or the class's methods have custom RR.
+file usr/lib/libobjc.A.dylib
+sha256 e080e7bf8a2c8be0ce231ad058aadcec045b3b01bd76b960517d4f1900a36b63
+# leal 0x1(,%rcx,2),%ecx -> leal 0x11(,%rcx,2),%ecx: the first flags have 0x10
+0x247f 8d0c4d01000000 8d0c4d11000000
+# superclass has custom RR: jne 0x2812 (set 0x10) -> jne 0x2816 (keep it)
+0x26e9 0f8523010000 0f8527010000
+# the root class NSObject: je 0x2816 -> je 0x2812 (clear 0x10)
+0x270c 0f8404010000 0f8400010000
+# no method lists: je 0x2816 -> je 0x2812 (clear 0x10)
+0x271c 0f84f4000000 0f84f0000000
+# a retain/release/autorelease/retainCount/retainWeakReference/allowsWeakReference method found: je -> jne 0x2816 (keep)
+0x2810 7404 7504
+# orb $0x10,0x10(%rbx) -> andb $0xef,0x10(%rbx): no custom RR method, clear 0x10
+0x2812 804b1010 806310ef

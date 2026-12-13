@@ -41,6 +41,10 @@ if [ -d "$build/macho" ]; then
         macho=$((macho + 1))
     done
 fi
+# Binary patches of original Mach-O files that are not rebuilt yet (macho/patches/*.txt, tools/patch-macho.py).
+for patch in "$here"/macho/patches/*.txt; do
+    [ -f "$patch" ] && python3 "$here/tools/patch-macho.py" "$patch" "$work/pkg/usr/lib/cutefish-reef" >/dev/null
+done
 # The modes of the package, whatever the umask of the checkout: folders 755, files 644 or 755.
 chmod -R u+rwX,go+rX,go-w "$work/pkg"
 mkdir "$work/pkg/DEBIAN"
