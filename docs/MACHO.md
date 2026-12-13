@@ -153,5 +153,6 @@ writes a patched copy; a file that already has the new bytes is left alone, any 
   objc4 (`FAST_HAS_DEFAULT_RR` is set only by the RR scanner). Reef published the class's runtime data before the
   custom-RR flag; `objc_retain`/`objc_release` read it without the lock, so a retain/release pair on an instance of a
   class being realized by another thread could go half through NSObject's side table and half through the class's own
-  methods (an object freed early: GarageBand's early crash in an autorelease pool pop). Test: `tests/objc/rrrace-gen.py`
-  (about 1000 of 2000 instances unbalanced before, 0 after).
+  methods (an object freed early). Test: `tests/objc/rrrace-gen.py` (about 1000 of 2000 instances unbalanced before, 0
+  after). It was the suspect for GarageBand's early crash in an autorelease pool pop, but GarageBand did not crash with
+  the window widened to 6 ms per realization, so that crash is probably something else.

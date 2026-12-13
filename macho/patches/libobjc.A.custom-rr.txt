@@ -8,8 +8,8 @@
 # metaclass and scanning the method lists, all under the runtime lock; objc_retain, objc_release, objc_autorelease
 # and the return value handoff read the flags without the lock. A thread retaining or releasing an instance of a class
 # that another thread was realizing (Swift objects, OS_object, other custom-RR classes) took NSObject's side-table
-# path instead of the class's retain/release: the counts disagreed, the object was freed early and an autorelease
-# pool pop then released a freed object (GarageBand, 1 in 11 launches, about half under a heavy load).
+# path instead of the class's retain/release: the counts disagreed and the object was freed early
+# (tests/objc/rrrace-gen.py: about 1000 of 2000 instances unbalanced; 0 with this patch).
 # After the patch the flags start as 0x11|meta<<1 (custom: the fast paths send retain/release, whose lookup waits for
 # the realization) and 0x10 is cleared at the end unless the superclass or the class's methods have custom RR.
 file usr/lib/libobjc.A.dylib
