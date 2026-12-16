@@ -1,4 +1,8 @@
-__pycache__/
-*.deb
+# Binários compilados
+*.dylib
 *.o
-frameworks/out/
+cutefish-toolkit/build/
+venv/
+# Logs e arquivos temporários
+*.log
+Vivaldi_test.app/Contents/MacOS/Vivaldi.patched
